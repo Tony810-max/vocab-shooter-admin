@@ -1,0 +1,214 @@
+// Đọc dữ liệu quản trị qua service_role client (chỉ chạy ở phía server).
+// Mọi lỗi Supabase (chưa cấu hình key, chưa chạy migration, lỗi mạng) đều
+// được ném ra để trang gọi tới bắt và hiển thị trạng thái thân thiện.
+import { AdminNotConfiguredError, getAdminClient } from "@/lib/supabase/admin";
+import type { GameSession, PlayerRow, Profile, SessionRow } from "@/lib/types";
+
+/** Dịch lỗi kỹ thuật thành tiêu đề + thông báo thân thiện cho trang admin. */
+export function adminErrorMessage(error: unknown): { title: string; message: string } {
+  if (error instanceof AdminNotConfiguredError) {
+    return {
+      title: "Chưa cấu hình SUPABASE_SERVICE_ROLE_KEY",
+      message:
+        "Thêm SUPABASE_SERVICE_ROLE_KEY (lấy trong Supabase Dashboard → Project Settings → API) vào biến môi trường rồi deploy lại. Key này chỉ ở phía server, không bao giờ đưa lên trình duyệt.",
+    };
+  }
+  const message = error instanceof Error ? error.message : String(error);
+  if (message.includes("Could not find the table") || message.includes("PGRST205")) {
+    return {
+      title: "Chưa có dữ liệu",
+      message:
+        "Chưa tìm thấy bảng profiles / game_sessions trong Supabase. Chạy file migration 001_auth_progress.sql (repo game chính) một lần trong Supabase Dashboard → SQL Editor rồi tải lại trang.",
+    };
+  }
+  return {
+    title: "Không đọc được dữ liệu",
+    message: `Supabase báo lỗi: ${message}`,
+  };
+}
+
+async function fetchProfiles(): Promise<Map<string, Profile>> {
+  const admin = getAdminClient();
+  const { data, error } = await admin.from("profiles").select("id, display_name, created_at");
+  if (error) throw new Error(`Không đọc được bảng profiles: ${error.message}`);
+  const map = new Map<string, Profile>();
+  for (const row of (data ?? []) as Profile[]) map.set(row.id, row);
+  return map;
+}
+
+async function fetchAuthUsers(): Promise<Map<string, { email: string; createdAt: string }>> {
+  const admin = getAdminClient();
+  const { data, error } = await admin.auth.admin.listUsers({ page: 1, perPage: 1000 });
+  if (error) throw new Error(`Không đọc được danh sách tài khoản: ${error.message}`);
+  const map = new Map<string, { email: string; createdAt: string }>();
+  for (const u of data.users) {
+    map.set(u.id, { email: u.email ?? "", createdAt: u.created_at });
+  }
+  return map;
+}
+
+function toSessionRow(s: GameSession, profiles: Map<string, Profile>): SessionRow {
+  const profile = profiles.get(s.user_id);
+  return {
+    id: s.id,
+    userId: s.user_id,
+    playerName: profile?.display_name?.trim() || `Người chơi ${s.user_id.slice(0, 8)}`,
+    score: s.score,
+    level: s.level,
+    wpm: s.wpm,
+    accuracy: s.accuracy,
+    correctCount: s.correct_count,
+    missedCount: s.missed_count,
+    playedAt: s.played_at,
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Bảng điều khiển
+// ---------------------------------------------------------------------------
+
+export interface DashboardData {
+  usersCount: number;
+  gamesCount: number;
+  totalCorrect: number;
+  avgAccuracy: number;
+  topPlayers: { userId: string; name: string; bestScore: number; games: number }[];
+  recent: SessionRow[];
+}
+
+export async function getDashboardData(): Promise<DashboardData> {
+  const admin = getAdminClient();
+  const [{ count: usersCount, error: e1 }, { count: gamesCount, error: e2 }] = await Promise.all([
+    admin.from("profiles").select("id", { count: "exact", head: true }),
+    admin.from("game_sessions").select("id", { count: "exact", head: true }),
+  ]);
+  if (e1) throw new Error(`Không đọc được bảng profiles: ${e1.message}`);
+  if (e2) throw new Error(`Không đọc được bảng game_sessions: ${e2.message}`);
+
+  const { data, error: e3 } = await admin
+    .from("game_sessions")
+    .select("id, user_id, score, level, wpm, accuracy, correct_count, missed_count, played_at");
+  if (e3) throw new Error(`Không đọc được bảng game_sessions: ${e3.message}`);
+  const sessions = (data ?? []) as GameSession[];
+
+  const totalCorrect = sessions.reduce((sum, s) => sum + (s.correct_count ?? 0), 0);
+  const avgAccuracy = sessions.length
+    ? Math.round(sessions.reduce((sum, s) => sum + (s.accuracy ?? 0), 0) / sessions.length)
+    : 0;
+
+  // Top 10 người chơi theo điểm cao nhất.
+  const byUser = new Map<string, { best: number; games: number }>();
+  for (const s of sessions) {
+    const cur = byUser.get(s.user_id) ?? { best: 0, games: 0 };
+    cur.best = Math.max(cur.best, s.score ?? 0);
+    cur.games += 1;
+    byUser.set(s.user_id, cur);
+  }
+  const profiles = await fetchProfiles();
+  const topPlayers = [...byUser.entries()]
+    .sort((a, b) => b[1].best - a[1].best)
+    .slice(0, 10)
+    .map(([userId, stats]) => ({
+      userId,
+      name: profiles.get(userId)?.display_name?.trim() || `Người chơi ${userId.slice(0, 8)}`,
+      bestScore: stats.best,
+      games: stats.games,
+    }));
+
+  const recent = [...sessions]
+    .sort((a, b) => +new Date(b.played_at) - +new Date(a.played_at))
+    .slice(0, 20)
+    .map((s) => toSessionRow(s, profiles));
+
+  return {
+    usersCount: usersCount ?? 0,
+    gamesCount: gamesCount ?? 0,
+    totalCorrect,
+    avgAccuracy,
+    topPlayers,
+    recent,
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Người chơi
+// ---------------------------------------------------------------------------
+
+export async function getPlayersData(): Promise<PlayerRow[]> {
+  const [profiles, authUsers, sessionsRes] = await Promise.all([
+    fetchProfiles(),
+    fetchAuthUsers(),
+    (async () => {
+      const admin = getAdminClient();
+      const { data, error } = await admin
+        .from("game_sessions")
+        .select("user_id, score, correct_count");
+      if (error) throw new Error(`Không đọc được bảng game_sessions: ${error.message}`);
+      return (data ?? []) as Pick<GameSession, "user_id" | "score" | "correct_count">[];
+    })(),
+  ]);
+
+  const stats = new Map<string, { games: number; best: number; correct: number }>();
+  for (const s of sessionsRes) {
+    const cur = stats.get(s.user_id) ?? { games: 0, best: 0, correct: 0 };
+    cur.games += 1;
+    cur.best = Math.max(cur.best, s.score ?? 0);
+    cur.correct += s.correct_count ?? 0;
+    stats.set(s.user_id, cur);
+  }
+
+  const ids = new Set([...profiles.keys(), ...authUsers.keys()]);
+  const rows: PlayerRow[] = [...ids].map((id) => {
+    const profile = profiles.get(id);
+    const authUser = authUsers.get(id);
+    const s = stats.get(id) ?? { games: 0, best: 0, correct: 0 };
+    const email = authUser?.email ?? "";
+    return {
+      id,
+      email,
+      displayName:
+        profile?.display_name?.trim() || email.split("@")[0] || `Người chơi ${id.slice(0, 8)}`,
+      createdAt: profile?.created_at ?? authUser?.createdAt ?? "",
+      games: s.games,
+      bestScore: s.best,
+      totalCorrect: s.correct,
+    };
+  });
+
+  // Nhiều ván nhất lên trước.
+  rows.sort((a, b) => b.games - a.games || b.bestScore - a.bestScore);
+  return rows;
+}
+
+// ---------------------------------------------------------------------------
+// Phiên chơi (phân trang)
+// ---------------------------------------------------------------------------
+
+export interface SessionsPageData {
+  rows: SessionRow[];
+  page: number;
+  totalPages: number;
+  total: number;
+}
+
+export async function getSessionsPage(page: number, pageSize = 20): Promise<SessionsPageData> {
+  const admin = getAdminClient();
+  const from = (page - 1) * pageSize;
+  const { data, error, count } = await admin
+    .from("game_sessions")
+    .select("id, user_id, score, level, wpm, accuracy, correct_count, missed_count, played_at", {
+      count: "exact",
+    })
+    .order("played_at", { ascending: false })
+    .range(from, from + pageSize - 1);
+  if (error) throw new Error(`Không đọc được bảng game_sessions: ${error.message}`);
+  const profiles = await fetchProfiles();
+  const rows = ((data ?? []) as GameSession[]).map((s) => toSessionRow(s, profiles));
+  const total = count ?? 0;
+  return {
+    rows,
+    page,
+    totalPages: Math.max(1, Math.ceil(total / pageSize)),
+    total,
+  };
+}

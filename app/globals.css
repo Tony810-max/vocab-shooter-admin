@@ -1,0 +1,429 @@
+/* Vocab Shooter — Quản trị: giao diện đại dương, thẻ trắng, nút san hô */
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  font-family: "Segoe UI", Arial, sans-serif;
+  background: linear-gradient(180deg, #062a4a 0%, #0a4a7a 60%, #083a63 100%);
+  color: #fff;
+  min-height: 100vh;
+}
+
+a {
+  color: #ffe14d;
+}
+
+/* ---------- Nút ---------- */
+.btn {
+  cursor: pointer;
+  border: none;
+  border-radius: 10px;
+  background: #1dd1a1;
+  color: #062a4a;
+  font-weight: bold;
+  padding: 10px 18px;
+  font-size: 1rem;
+  text-decoration: none;
+  display: inline-block;
+}
+.btn:hover {
+  filter: brightness(1.1);
+}
+.btn:disabled {
+  opacity: 0.6;
+  cursor: wait;
+}
+.btn-coral {
+  background: #ff6b57;
+  color: #fff;
+}
+.btn-big {
+  font-size: 1.1rem;
+  padding: 13px 24px;
+}
+.btn-ghost {
+  background: transparent;
+  color: #ffe14d;
+  border: 1px solid rgba(255, 225, 77, 0.6);
+  padding: 7px 14px;
+  font-size: 0.9rem;
+}
+
+/* ---------- Trang đăng nhập ---------- */
+.login-page {
+  min-height: 100vh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+}
+.login-wrap {
+  width: 100%;
+  max-width: 440px;
+}
+.login-brand {
+  text-align: center;
+  margin-bottom: 8px;
+}
+.login-brand h1 {
+  margin: 0;
+  font-size: 2.2rem;
+  color: #ffe14d;
+  text-shadow: 0 2px 6px rgba(0, 0, 0, 0.4);
+}
+.login-brand p {
+  color: #cfeeff;
+  margin: 8px 0 0;
+  line-height: 1.55;
+}
+.login-foot {
+  text-align: center;
+  color: #9fc6e2;
+  font-size: 0.9rem;
+  line-height: 1.55;
+}
+
+/* ---------- Form đăng nhập ---------- */
+.auth-card {
+  background: #fff;
+  color: #0b2239;
+  border-radius: 16px;
+  padding: 26px 28px;
+  margin: 18px 0;
+  box-shadow: 0 18px 50px rgba(0, 0, 0, 0.45);
+  text-align: left;
+}
+.auth-card h2 {
+  margin: 0 0 4px;
+  text-align: center;
+  font-size: 1.4rem;
+  color: #083a63;
+}
+.auth-sub {
+  text-align: center;
+  color: #5b7288;
+  margin: 0 0 8px;
+  font-size: 0.95rem;
+}
+.auth-field {
+  display: block;
+  margin: 14px 0;
+  font-weight: 600;
+  color: #0b2239;
+}
+.auth-field input {
+  display: block;
+  width: 100%;
+  height: 48px;
+  margin-top: 6px;
+  padding: 0 14px;
+  border-radius: 12px;
+  border: 1px solid #cbd5e1;
+  background: #f8fafc;
+  color: #0b2239;
+  font-size: 1rem;
+}
+.auth-field input:focus {
+  outline: 2px solid #0a4a7a;
+  border-color: #0a4a7a;
+  background: #fff;
+}
+.password-wrap {
+  position: relative;
+  display: block;
+}
+.password-wrap input {
+  padding-right: 64px;
+}
+.password-toggle {
+  position: absolute;
+  right: 6px;
+  top: 50%;
+  transform: translateY(-50%);
+  border: none;
+  background: none;
+  color: #0a4a7a;
+  font-weight: bold;
+  cursor: pointer;
+  padding: 8px;
+  font-size: 0.9rem;
+}
+.auth-card .btn-big {
+  width: 100%;
+  margin-top: 8px;
+}
+.auth-error {
+  background: #fef2f2;
+  border: 1px solid #fca5a5;
+  color: #991b1b;
+  border-radius: 10px;
+  padding: 10px 12px;
+  margin: 10px 0;
+  line-height: 1.5;
+}
+
+/* ---------- Khung quản trị ---------- */
+.admin-shell {
+  min-height: 100vh;
+}
+.admin-nav {
+  background: rgba(3, 30, 55, 0.85);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.15);
+  position: sticky;
+  top: 0;
+  z-index: 10;
+}
+.admin-nav-inner {
+  max-width: 1200px;
+  margin: 0 auto;
+  padding: 10px 16px;
+  display: flex;
+  align-items: center;
+  gap: 20px;
+  flex-wrap: wrap;
+}
+.admin-brand {
+  font-weight: 800;
+  font-size: 1.2rem;
+  color: #ffe14d;
+  text-decoration: none;
+  white-space: nowrap;
+}
+.admin-brand span {
+  color: #fff;
+  font-weight: 500;
+  font-size: 1rem;
+}
+.admin-nav nav ul {
+  list-style: none;
+  display: flex;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  flex-wrap: wrap;
+}
+.admin-nav nav a {
+  display: block;
+  color: #cfeeff;
+  text-decoration: none;
+  padding: 8px 12px;
+  border-radius: 8px;
+  font-weight: 600;
+}
+.admin-nav nav a:hover {
+  background: rgba(255, 255, 255, 0.1);
+  color: #fff;
+}
+.admin-nav nav a.active {
+  background: rgba(255, 225, 77, 0.15);
+  color: #ffe14d;
+}
+.admin-user {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.admin-email {
+  color: #cfeeff;
+  font-size: 0.9rem;
+  max-width: 220px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.admin-main {
+  max-width: 1200px;
+  margin: 0 auto;
+  padding: 8px 16px 40px;
+}
+.page-head {
+  padding: 18px 0 0;
+}
+.page-head h1 {
+  color: #ffe14d;
+  margin: 0 0 6px;
+  font-size: 1.8rem;
+}
+.page-head p {
+  color: #cfeeff;
+  margin: 4px 0;
+  line-height: 1.6;
+}
+.admin-section {
+  margin-top: 22px;
+}
+.admin-section h2 {
+  color: #ffe14d;
+  margin: 0 0 10px;
+  font-size: 1.3rem;
+}
+.admin-section p a {
+  color: #ffe14d;
+}
+
+/* ---------- Thẻ thống kê ---------- */
+.stat-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: 12px;
+  margin: 18px 0 4px;
+}
+.stat-card {
+  background: #fff;
+  color: #0b2239;
+  border-radius: 14px;
+  padding: 18px;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.25);
+}
+.stat-card span {
+  display: block;
+  color: #5b7288;
+  margin-bottom: 6px;
+  font-weight: 600;
+}
+.stat-card b {
+  font-size: 2rem;
+  color: #083a63;
+}
+
+/* ---------- Bảng dữ liệu ---------- */
+.table-wrap {
+  overflow-x: auto;
+  background: #fff;
+  border-radius: 14px;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.25);
+}
+.data-table {
+  width: 100%;
+  border-collapse: collapse;
+  color: #0b2239;
+  min-width: 640px;
+}
+.data-table th,
+.data-table td {
+  padding: 11px 14px;
+  text-align: left;
+  border-bottom: 1px solid #e2e8f0;
+  vertical-align: top;
+  line-height: 1.45;
+}
+.data-table th {
+  background: #eef6fb;
+  color: #083a63;
+  font-size: 0.9rem;
+  text-transform: uppercase;
+  letter-spacing: 0.3px;
+  white-space: nowrap;
+}
+.data-table tr:last-child td {
+  border-bottom: none;
+}
+.data-table tbody tr:hover {
+  background: #f8fafc;
+}
+.data-table td i {
+  color: #5b7288;
+}
+
+/* ---------- Thanh công cụ / tìm kiếm ---------- */
+.toolbar {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  flex-wrap: wrap;
+  margin-bottom: 12px;
+}
+.search-input {
+  flex: 1 1 280px;
+  height: 48px;
+  padding: 0 14px;
+  border-radius: 12px;
+  border: 1px solid #cbd5e1;
+  background: #fff;
+  color: #0b2239;
+  font-size: 1rem;
+}
+.search-input:focus {
+  outline: 2px solid #ffe14d;
+  border-color: #ffe14d;
+}
+.toolbar-count {
+  color: #cfeeff;
+  font-size: 0.95rem;
+}
+
+/* ---------- Trạng thái ---------- */
+.admin-error,
+.admin-note {
+  border-radius: 12px;
+  padding: 16px 18px;
+  margin: 18px 0;
+  line-height: 1.6;
+}
+.admin-error {
+  background: #fef2f2;
+  border: 1px solid #fca5a5;
+  color: #7f1d1d;
+}
+.admin-error p,
+.admin-note p {
+  margin: 6px 0 0;
+}
+.admin-note {
+  background: rgba(255, 255, 255, 0.1);
+  border: 1px solid rgba(255, 255, 255, 0.3);
+  color: #fff;
+}
+.empty-note {
+  color: #cfeeff;
+  background: rgba(0, 0, 0, 0.3);
+  border-radius: 10px;
+  padding: 14px 16px;
+  line-height: 1.55;
+}
+
+/* ---------- Nhóm từ vựng ---------- */
+.vocab-group {
+  margin-bottom: 22px;
+}
+
+/* ---------- Phân trang ---------- */
+.pagination {
+  display: flex;
+  gap: 16px;
+  align-items: center;
+  justify-content: center;
+  margin: 16px 0;
+  color: #cfeeff;
+}
+.page-link {
+  color: #ffe14d;
+  text-decoration: none;
+  font-weight: 700;
+  padding: 8px 12px;
+  border: 1px solid rgba(255, 225, 77, 0.5);
+  border-radius: 8px;
+}
+.page-link.disabled {
+  opacity: 0.4;
+  pointer-events: none;
+}
+
+@media (max-width: 640px) {
+  .login-brand h1 {
+    font-size: 1.7rem;
+  }
+  .auth-card {
+    padding: 20px;
+  }
+  .admin-user {
+    margin-left: 0;
+  }
+  .stat-card b {
+    font-size: 1.6rem;
+  }
+}
