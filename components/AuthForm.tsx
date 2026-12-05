@@ -11,7 +11,7 @@
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { createClient } from "@/lib/supabase/client";
+import { createClient, isSupabaseConfigured } from "@/lib/supabase/client";
 
 function translateAuthError(message: string): string {
   if (message.includes("Invalid login credentials")) {
@@ -47,6 +47,15 @@ export default function AuthForm({ initialError, next }: { initialError?: string
     setError("");
     if (!email.trim() || !password) {
       setError("Vui lòng nhập email và mật khẩu.");
+      return;
+    }
+    // Chưa cấu hình Supabase trong bản deploy (biến môi trường chưa set ở
+    // Vercel) thì signIn sẽ chỉ fail với lỗi fetch khó hiểu — báo rõ luôn để
+    // người quản trị biết phải set env rồi deploy lại, thay vì báo lỗi mạng.
+    if (!isSupabaseConfigured()) {
+      setError(
+        "Trang quản trị chưa cấu hình Supabase. Cần set NEXT_PUBLIC_SUPABASE_URL và NEXT_PUBLIC_SUPABASE_ANON_KEY trong Vercel rồi deploy lại.",
+      );
       return;
     }
     setBusy(true);
