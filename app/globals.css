@@ -519,6 +519,113 @@ a {
   color: #475569;
   font-size: 0.95rem;
 }
+.filter-select {
+  height: 48px;
+  padding: 0 12px;
+  border-radius: 12px;
+  border: 1px solid #cbd5e1;
+  background: #fff;
+  color: #0b2239;
+  font-size: 1rem;
+}
+.filter-select:focus {
+  outline: 2px solid #0a4a7a;
+  border-color: #0a4a7a;
+}
+.cell-sub {
+  color: #64748b;
+  font-size: 0.85rem;
+  margin-top: 2px;
+}
+.row-actions {
+  display: inline-flex;
+  gap: 8px;
+  white-space: nowrap;
+}
+.btn-small-action {
+  padding: 6px 12px;
+  font-size: 0.9rem;
+  border-radius: 8px;
+}
+.btn-danger {
+  background: #fff;
+  color: #b91c1c;
+  border: 1px solid #fca5a5;
+}
+.btn-danger:hover {
+  background: #fef2f2;
+}
+.btn-danger-confirm {
+  background: #b91c1c;
+  color: #fff;
+}
+
+/* ---------- Modal thêm / sửa từ ---------- */
+.modal-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  background: rgba(3, 20, 38, 0.6);
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding: 40px 16px;
+  overflow-y: auto;
+}
+.modal-card {
+  background: #fff;
+  color: #0b2239;
+  border-radius: 16px;
+  padding: 24px 26px;
+  width: 100%;
+  max-width: 560px;
+  box-shadow: 0 18px 50px rgba(0, 0, 0, 0.45);
+}
+.modal-card h2 {
+  margin: 0 0 8px;
+  color: #083a63;
+  font-size: 1.35rem;
+}
+.modal-field {
+  display: block;
+  margin: 12px 0;
+  font-weight: 600;
+}
+.modal-field input,
+.modal-field select {
+  display: block;
+  width: 100%;
+  height: 46px;
+  margin-top: 6px;
+  padding: 0 12px;
+  border-radius: 10px;
+  border: 1px solid #cbd5e1;
+  background: #f8fafc;
+  color: #0b2239;
+  font-size: 1rem;
+}
+.modal-field input:focus,
+.modal-field select:focus {
+  outline: 2px solid #0a4a7a;
+  border-color: #0a4a7a;
+  background: #fff;
+}
+.modal-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+.modal-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+  margin-top: 18px;
+}
+.btn-dark {
+  background: #fff;
+  color: #0b2239;
+  border: 1px solid #cbd5e1;
+}
 .cell-with-action {
   display: inline-flex;
   align-items: center;

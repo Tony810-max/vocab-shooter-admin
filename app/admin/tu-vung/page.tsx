@@ -1,13 +1,12 @@
-// Từ vựng: bảng chỉ đọc 120 từ của game (mirror từ repo game chính),
-// nhóm theo level, kèm ô tìm kiếm.
-//
-// LƯU Ý: trang này chỉ để tham khảo. Thêm/sửa/xoá từ thì sửa ở repo game
-// chính (vocab-shooter/lib/vocab.ts), rồi copy file lib/vocab.ts sang đây.
-import VocabTable from "@/components/VocabTable";
+// Từ vựng: quản lý toàn bộ từ trong bảng public.vocabulary (migration 003).
+// Thêm / sửa / xoá từng từ, tải xuống toàn bộ dưới dạng JSON, tải lên file
+// JSON (từ trùng sẽ được cập nhật thay vì tạo trùng). Game đọc bảng này ở
+// runtime (GET /api/vocab) nên sửa ở đây là game đổi theo.
+import VocabManager from "@/components/VocabManager";
 
 export const metadata = {
   title: "Từ vựng — Vocab Shooter Quản trị",
-  description: "Danh sách 120 từ vựng của game Vocab Shooter (chỉ đọc).",
+  description: "Quản lý từ vựng Vocab Shooter: thêm, sửa, xoá, nhập/xuất JSON.",
 };
 
 export default function VocabPage() {
@@ -16,12 +15,13 @@ export default function VocabPage() {
       <div className="page-head">
         <h1>Từ vựng</h1>
         <p>
-          120 từ vựng A1–B2 của game, nhóm theo trình độ. Bảng này chỉ để tham khảo — từ vựng được
-          quản lý ở repo game chính (vocab-shooter/lib/vocab.ts), sửa ở đó rồi copy file sang đây.
+          Toàn bộ từ vựng của game, lưu trong bảng <code>vocabulary</code>. Thêm, sửa hoặc xoá bất
+          kỳ từ nào; tải xuống toàn bộ dưới dạng JSON để sao lưu, hoặc tải lên file JSON để nhập
+          hàng loạt (từ đã có sẽ được cập nhật).
         </p>
       </div>
       <section className="admin-section">
-        <VocabTable />
+        <VocabManager />
       </section>
     </>
   );
