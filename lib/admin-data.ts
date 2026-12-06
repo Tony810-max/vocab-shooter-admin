@@ -35,9 +35,20 @@ export function adminErrorMessage(error: unknown): { title: string; message: str
     };
   }
   if (message.includes("permission denied") || message.includes("42501")) {
+    const kind = getServiceKeyKind();
+    // Từ 30/10/2026 Supabase không tự cấp quyền cho bảng mới: Secret key bỏ
+    // qua RLS nhưng KHÔNG bỏ qua GRANT, nên service_role vẫn báo 42501 nếu
+    // bảng chưa có GRANT cho nó. Đây là nguyên nhân thật khi key đã đúng.
+    if (kind.startsWith("sb_secret_")) {
+      return {
+        title: "Bảng chưa cấp quyền cho service_role",
+        message:
+          "Key đang dùng đã là Secret key. Từ 30/10/2026 Supabase không tự cấp quyền cho bảng mới — Secret key bỏ qua RLS nhưng không bỏ qua GRANT. Chạy trong Supabase Dashboard → SQL Editor: grant select, insert, update, delete on public.profiles to service_role; grant select, insert, update, delete on public.game_sessions to service_role; rồi tải lại trang (không cần redeploy).",
+      };
+    }
     return {
       title: "Key chưa đủ quyền đọc bảng",
-      message: `SUPABASE_SERVICE_ROLE_KEY trong bản deploy đang chạy giữ key anon (Publishable), không phải Secret key, nên Supabase từ chối đọc bảng. Key đang dùng trong bản deploy: ${getServiceKeyKind()}. Kiểm tra biến trong Vercel (phải bắt đầu bằng sb_secret_) rồi bấm Redeploy để bản chạy mới nhận key đúng.`,
+      message: `Key đang dùng trong bản deploy: ${kind}. SUPABASE_SERVICE_ROLE_KEY trong Vercel phải là Secret key (bắt đầu bằng sb_secret_) — kiểm tra lại biến rồi bấm Redeploy để bản chạy mới nhận key đúng.`,
     };
   }
   // Lỗi rỗng (không có chi tiết sau dấu ":"): thường do truy vấn đếm dùng
