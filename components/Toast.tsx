@@ -10,7 +10,7 @@ export default function Toast({
   message,
   onClose,
 }: {
-  kind: "success" | "error";
+  kind: "success" | "error" | "info";
   message: string;
   onClose: () => void;
 }) {

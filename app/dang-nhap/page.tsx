@@ -1,5 +1,7 @@
+import { Suspense } from "react";
 import { redirect } from "next/navigation";
 import AuthForm from "@/components/AuthForm";
+import LogoutToast from "@/components/LogoutToast";
 import { isAdminEmail } from "@/lib/admin";
 import { getSessionUser } from "@/lib/supabase/server";
 
@@ -28,6 +30,9 @@ export default async function LoginPage({
 
   return (
     <main className="login-page">
+      <Suspense fallback={null}>
+        <LogoutToast />
+      </Suspense>
       <div className="login-wrap">
         <div className="login-brand">
           <h1>Vocab Shooter</h1>

@@ -109,6 +109,19 @@ function toSessionRow(s: GameSession, profiles: Map<string, Profile>): SessionRo
 // Bảng điều khiển
 // ---------------------------------------------------------------------------
 
+/** Một điểm dữ liệu theo ngày (biểu đồ 14 ngày): value là số ván / số người mới. */
+export interface DayCount {
+  date: string;
+  label: string;
+  value: number;
+}
+
+/** Số ván chơi theo level. */
+export interface LevelCount {
+  level: number;
+  games: number;
+}
+
 export interface DashboardData {
   usersCount: number;
   gamesCount: number;
@@ -116,6 +129,56 @@ export interface DashboardData {
   avgAccuracy: number;
   topPlayers: { userId: string; name: string; bestScore: number; games: number }[];
   recent: SessionRow[];
+  /** Ván chơi mỗi ngày, 14 ngày gần nhất (kết thúc hôm nay, giờ VN). */
+  dailyGames: DayCount[];
+  /** Người chơi mới mỗi ngày, 14 ngày gần nhất. */
+  dailyUsers: DayCount[];
+  /** Số ván theo level, tăng dần theo level. */
+  levelCounts: LevelCount[];
+  gamesToday: number;
+  newUsersToday: number;
+}
+
+/** Khung 14 ngày gần nhất (giờ VN, múi giờ châu Á/Hồ Chí Minh không có DST
+ * nên trừ từng ngày theo mili-giây là an toàn). */
+function last14Days(): { key: string; label: string }[] {
+  const keyFmt = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Ho_Chi_Minh",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  });
+  const labelFmt = new Intl.DateTimeFormat("vi-VN", {
+    timeZone: "Asia/Ho_Chi_Minh",
+    day: "2-digit",
+    month: "2-digit",
+  });
+  const days: { key: string; label: string }[] = [];
+  const now = Date.now();
+  for (let i = 13; i >= 0; i--) {
+    const d = new Date(now - i * 86400000);
+    days.push({ key: keyFmt.format(d), label: labelFmt.format(d) });
+  }
+  return days;
+}
+
+/** Đếm các mốc thời gian ISO theo từng ngày (giờ VN). */
+function countByDay(isoDates: string[]): DayCount[] {
+  const frame = last14Days();
+  const counts = new Map<string, number>();
+  const keyFmt = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Ho_Chi_Minh",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  });
+  for (const iso of isoDates) {
+    const d = new Date(iso);
+    if (Number.isNaN(d.getTime())) continue;
+    const key = keyFmt.format(d);
+    counts.set(key, (counts.get(key) ?? 0) + 1);
+  }
+  return frame.map((day) => ({ date: day.key, label: day.label, value: counts.get(day.key) ?? 0 }));
 }
 
 export async function getDashboardData(): Promise<DashboardData> {
@@ -166,6 +229,17 @@ export async function getDashboardData(): Promise<DashboardData> {
     .slice(0, 20)
     .map((s) => toSessionRow(s, profiles));
 
+  // Biểu đồ: ván chơi + người mới theo ngày (14 ngày), ván theo level.
+  const dailyGames = countByDay(sessions.map((s) => s.played_at));
+  const dailyUsers = countByDay([...profiles.values()].map((p) => p.created_at));
+  const levelMap = new Map<number, number>();
+  for (const s of sessions) {
+    levelMap.set(s.level, (levelMap.get(s.level) ?? 0) + 1);
+  }
+  const levelCounts: LevelCount[] = [...levelMap.entries()]
+    .sort((a, b) => a[0] - b[0])
+    .map(([level, games]) => ({ level, games }));
+
   return {
     usersCount: usersCount ?? 0,
     gamesCount: gamesCount ?? 0,
@@ -173,6 +247,11 @@ export async function getDashboardData(): Promise<DashboardData> {
     avgAccuracy,
     topPlayers,
     recent,
+    dailyGames,
+    dailyUsers,
+    levelCounts,
+    gamesToday: dailyGames[dailyGames.length - 1]?.value ?? 0,
+    newUsersToday: dailyUsers[dailyUsers.length - 1]?.value ?? 0,
   };
 }
 

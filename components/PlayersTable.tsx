@@ -2,11 +2,22 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import { useToast } from "@/components/ToastProvider";
 import { formatDate } from "@/lib/format";
 import type { PlayerRow } from "@/lib/types";
 
 export default function PlayersTable({ players }: { players: PlayerRow[] }) {
   const [query, setQuery] = useState("");
+  const toast = useToast();
+
+  async function copyEmail(player: PlayerRow) {
+    try {
+      await navigator.clipboard.writeText(player.email);
+      toast("success", `Đã sao chép email của ${player.displayName}.`);
+    } catch {
+      toast("error", "Không sao chép được email.");
+    }
+  }
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -53,7 +64,20 @@ export default function PlayersTable({ players }: { players: PlayerRow[] }) {
                   <td>
                     <strong>{p.displayName}</strong>
                   </td>
-                  <td>{p.email}</td>
+                  <td>
+                    <span className="cell-with-action">
+                      {p.email}
+                      <button
+                        type="button"
+                        className="copy-btn"
+                        title={`Sao chép email của ${p.displayName}`}
+                        aria-label={`Sao chép email của ${p.displayName}`}
+                        onClick={() => void copyEmail(p)}
+                      >
+                        📋
+                      </button>
+                    </span>
+                  </td>
                   <td>{p.games}</td>
                   <td>{p.bestScore}</td>
                   <td>{p.totalCorrect}</td>
