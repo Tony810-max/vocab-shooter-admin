@@ -4,6 +4,12 @@
 import { AdminNotConfiguredError, getAdminClient } from "@/lib/supabase/admin";
 import type { GameSession, PlayerRow, Profile, SessionRow } from "@/lib/types";
 
+/** Chi tiết lỗi PostgREST: kèm mã lỗi (vd: 42501) vì thông báo đôi khi rỗng. */
+function describePostgrestError(error: { code?: string; message?: string }): string {
+  const code = error.code ? `[${error.code}] ` : "";
+  return `${code}${error.message ?? ""}`;
+}
+
 /** Dịch lỗi kỹ thuật thành tiêu đề + thông báo thân thiện cho trang admin. */
 export function adminErrorMessage(error: unknown): { title: string; message: string } {
   if (error instanceof AdminNotConfiguredError) {
@@ -28,11 +34,23 @@ export function adminErrorMessage(error: unknown): { title: string; message: str
         "SUPABASE_SERVICE_ROLE_KEY trong Vercel đã sai hoặc key đó đã bị xóa trong Supabase. Copy Secret key hiện tại trong Supabase Dashboard → Settings → API Keys vào biến đó rồi deploy lại.",
     };
   }
-  if (message.includes("permission denied")) {
+  if (message.includes("permission denied") || message.includes("42501")) {
     return {
       title: "Key chưa đủ quyền đọc bảng",
       message:
-        "SUPABASE_SERVICE_ROLE_KEY trong Vercel đang giữ key anon (Publishable), không phải Secret key, nên Supabase từ chối đọc bảng. Thay bằng Secret key (service_role) trong Supabase Dashboard → Settings → API Keys rồi deploy lại.",
+        "SUPABASE_SERVICE_ROLE_KEY trong bản deploy đang chạy giữ key anon (Publishable), không phải Secret key, nên Supabase từ chối đọc bảng. Kiểm tra biến trong Vercel (phải bắt đầu bằng sb_secret_) rồi bấm Redeploy để bản chạy mới nhận key đúng.",
+    };
+  }
+  // Lỗi rỗng (không có chi tiết sau dấu ":"): thường do truy vấn đếm dùng
+  // HEAD nên Supabase không trả được nội dung lỗi, và key trong bản deploy
+  // đang chạy chưa phải Secret key đúng. Từ bản này, truy vấn đếm không dùng
+  // HEAD nữa nên lỗi sau sẽ luôn có chi tiết; còn lỗi rỗng này thì xử lý
+  // bằng cách kiểm tra lại biến rồi Redeploy.
+  if (/:\s*$/.test(message)) {
+    return {
+      title: "Không đọc được dữ liệu (lỗi không có chi tiết)",
+      message:
+        "Supabase trả lỗi rỗng. Kiểm tra SUPABASE_SERVICE_ROLE_KEY trong Vercel (project vocab-shooter-admin, môi trường Production, giá trị phải bắt đầu bằng sb_secret_) rồi bấm Redeploy và tải lại trang.",
     };
   }
   return {
@@ -44,7 +62,7 @@ export function adminErrorMessage(error: unknown): { title: string; message: str
 async function fetchProfiles(): Promise<Map<string, Profile>> {
   const admin = getAdminClient();
   const { data, error } = await admin.from("profiles").select("id, display_name, created_at");
-  if (error) throw new Error(`Không đọc được bảng profiles: ${error.message}`);
+  if (error) throw new Error(`Không đọc được bảng profiles: ${describePostgrestError(error)}`);
   const map = new Map<string, Profile>();
   for (const row of (data ?? []) as Profile[]) map.set(row.id, row);
   return map;
@@ -92,17 +110,21 @@ export interface DashboardData {
 
 export async function getDashboardData(): Promise<DashboardData> {
   const admin = getAdminClient();
+  // KHÔNG dùng head: true ở đây: truy vấn HEAD không trả nội dung nên khi lỗi,
+  // Supabase trả về thông báo rỗng ("Không đọc được bảng profiles: " cụt lủn)
+  // và không ai đoán được nguyên nhân. Đếm bằng GET thường thì lỗi luôn có
+  // chi tiết + mã lỗi (vd: [42501] permission denied).
   const [{ count: usersCount, error: e1 }, { count: gamesCount, error: e2 }] = await Promise.all([
-    admin.from("profiles").select("id", { count: "exact", head: true }),
-    admin.from("game_sessions").select("id", { count: "exact", head: true }),
+    admin.from("profiles").select("id", { count: "exact" }),
+    admin.from("game_sessions").select("id", { count: "exact" }),
   ]);
-  if (e1) throw new Error(`Không đọc được bảng profiles: ${e1.message}`);
-  if (e2) throw new Error(`Không đọc được bảng game_sessions: ${e2.message}`);
+  if (e1) throw new Error(`Không đọc được bảng profiles: ${describePostgrestError(e1)}`);
+  if (e2) throw new Error(`Không đọc được bảng game_sessions: ${describePostgrestError(e2)}`);
 
   const { data, error: e3 } = await admin
     .from("game_sessions")
     .select("id, user_id, score, level, wpm, accuracy, correct_count, missed_count, played_at");
-  if (e3) throw new Error(`Không đọc được bảng game_sessions: ${e3.message}`);
+  if (e3) throw new Error(`Không đọc được bảng game_sessions: ${describePostgrestError(e3)}`);
   const sessions = (data ?? []) as GameSession[];
 
   const totalCorrect = sessions.reduce((sum, s) => sum + (s.correct_count ?? 0), 0);
@@ -157,7 +179,8 @@ export async function getPlayersData(): Promise<PlayerRow[]> {
       const { data, error } = await admin
         .from("game_sessions")
         .select("user_id, score, correct_count");
-      if (error) throw new Error(`Không đọc được bảng game_sessions: ${error.message}`);
+      if (error)
+        throw new Error(`Không đọc được bảng game_sessions: ${describePostgrestError(error)}`);
       return (data ?? []) as Pick<GameSession, "user_id" | "score" | "correct_count">[];
     })(),
   ]);
@@ -215,7 +238,7 @@ export async function getSessionsPage(page: number, pageSize = 20): Promise<Sess
     })
     .order("played_at", { ascending: false })
     .range(from, from + pageSize - 1);
-  if (error) throw new Error(`Không đọc được bảng game_sessions: ${error.message}`);
+  if (error) throw new Error(`Không đọc được bảng game_sessions: ${describePostgrestError(error)}`);
   const profiles = await fetchProfiles();
   const rows = ((data ?? []) as GameSession[]).map((s) => toSessionRow(s, profiles));
   const total = count ?? 0;
