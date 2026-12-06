@@ -1,7 +1,7 @@
 // Đọc dữ liệu quản trị qua service_role client (chỉ chạy ở phía server).
 // Mọi lỗi Supabase (chưa cấu hình key, chưa chạy migration, lỗi mạng) đều
 // được ném ra để trang gọi tới bắt và hiển thị trạng thái thân thiện.
-import { AdminNotConfiguredError, getAdminClient } from "@/lib/supabase/admin";
+import { AdminNotConfiguredError, getAdminClient, getServiceKeyKind } from "@/lib/supabase/admin";
 import type { GameSession, PlayerRow, Profile, SessionRow } from "@/lib/types";
 
 /** Chi tiết lỗi PostgREST: kèm mã lỗi (vd: 42501) vì thông báo đôi khi rỗng. */
@@ -37,8 +37,7 @@ export function adminErrorMessage(error: unknown): { title: string; message: str
   if (message.includes("permission denied") || message.includes("42501")) {
     return {
       title: "Key chưa đủ quyền đọc bảng",
-      message:
-        "SUPABASE_SERVICE_ROLE_KEY trong bản deploy đang chạy giữ key anon (Publishable), không phải Secret key, nên Supabase từ chối đọc bảng. Kiểm tra biến trong Vercel (phải bắt đầu bằng sb_secret_) rồi bấm Redeploy để bản chạy mới nhận key đúng.",
+      message: `SUPABASE_SERVICE_ROLE_KEY trong bản deploy đang chạy giữ key anon (Publishable), không phải Secret key, nên Supabase từ chối đọc bảng. Key đang dùng trong bản deploy: ${getServiceKeyKind()}. Kiểm tra biến trong Vercel (phải bắt đầu bằng sb_secret_) rồi bấm Redeploy để bản chạy mới nhận key đúng.`,
     };
   }
   // Lỗi rỗng (không có chi tiết sau dấu ":"): thường do truy vấn đếm dùng

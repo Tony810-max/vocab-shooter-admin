@@ -28,6 +28,20 @@ export function isServiceRoleConfigured(): boolean {
   return key.length > 20 && key !== "placeholder";
 }
 
+/**
+ * Loại key đang dùng — CHỈ tiết lộ tiền tố (loại key), không tiết lộ key.
+ * Dùng để chẩn đoán: nếu bản deploy báo 42501 nhưng key là sb_secret_ thì
+ * vấn đề nằm ở nơi khác; nếu là sb_publishable_ thì biến trong Vercel đang
+ * giữ nhầm key anon.
+ */
+export function getServiceKeyKind(): string {
+  const key = (process.env.SUPABASE_SERVICE_ROLE_KEY ?? "").trim();
+  if (key.startsWith("sb_secret_")) return "sb_secret_ (Secret key)";
+  if (key.startsWith("sb_publishable_")) return "sb_publishable_ (Publishable / anon key)";
+  if (key.length === 0) return "(trống)";
+  return `không rõ (dài ${key.length} ký tự)`;
+}
+
 /** Client quản trị (service_role). Chỉ gọi từ code chạy ở phía server. */
 export function getAdminClient(): SupabaseClient {
   if (typeof window !== "undefined") {
@@ -36,6 +50,8 @@ export function getAdminClient(): SupabaseClient {
   if (!isServiceRoleConfigured()) {
     throw new AdminNotConfiguredError();
   }
+  // Chỉ ghi loại key (tiền tố), không ghi key — để soi trong Runtime Logs.
+  console.log("[admin] service key:", getServiceKeyKind());
   return createClient(SUPABASE_URL, SERVICE_ROLE_KEY, {
     auth: { autoRefreshToken: false, persistSession: false },
   });
