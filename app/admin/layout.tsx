@@ -4,8 +4,10 @@
 //   kiểm tra thứ hai).
 // - Đã đăng nhập nhưng email không nằm trong ADMIN_EMAILS → về /dang-nhap
 //   kèm lỗi (tài khoản thường không bao giờ thấy được nội dung admin).
+import { Suspense } from "react";
 import { redirect } from "next/navigation";
 import AdminNav from "@/components/AdminNav";
+import LoginToast from "@/components/LoginToast";
 import { isAdminEmail } from "@/lib/admin";
 import { getSessionUser } from "@/lib/supabase/server";
 
@@ -19,6 +21,9 @@ export default async function AdminLayout({ children }: { children: React.ReactN
   }
   return (
     <div className="admin-shell">
+      <Suspense fallback={null}>
+        <LoginToast />
+      </Suspense>
       <AdminNav email={user.email} />
       <main className="admin-main">{children}</main>
     </div>

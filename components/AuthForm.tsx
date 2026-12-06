@@ -12,6 +12,7 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { createClient, isSupabaseConfigured } from "@/lib/supabase/client";
+import Toast from "@/components/Toast";
 
 function translateAuthError(message: string): string {
   if (message.includes("Invalid login credentials")) {
@@ -33,6 +34,18 @@ export default function AuthForm({ initialError, next }: { initialError?: string
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState(initialError ?? "");
   const [busy, setBusy] = useState(false);
+  // Toast hiển thị cùng nội dung với lỗi inline (tự tắt sau 6s); lỗi do bị
+  // đẩy về từ /admin (initialError) cũng hiện toast ngay khi mở trang.
+  const [toast, setToast] = useState<{ kind: "success" | "error"; message: string } | null>(
+    initialError ? { kind: "error", message: initialError } : null,
+  );
+
+  // Mọi lỗi đăng nhập đều hiện cả 2 chỗ: dòng lỗi trong form (cố định) và
+  // toast ở đầu trang (nổi bật, tự tắt).
+  function fail(message: string) {
+    setError(message);
+    setToast({ kind: "error", message });
+  }
 
   // Dọn session còn sót của lần đăng nhập trước (vd: tài khoản thường).
   useEffect(() => {
@@ -45,15 +58,16 @@ export default function AuthForm({ initialError, next }: { initialError?: string
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     setError("");
+    setToast(null);
     if (!email.trim() || !password) {
-      setError("Vui lòng nhập email và mật khẩu.");
+      fail("Vui lòng nhập email và mật khẩu.");
       return;
     }
     // Chưa cấu hình Supabase trong bản deploy (biến môi trường chưa set ở
     // Vercel) thì signIn sẽ chỉ fail với lỗi fetch khó hiểu — báo rõ luôn để
     // người quản trị biết phải set env rồi deploy lại, thay vì báo lỗi mạng.
     if (!isSupabaseConfigured()) {
-      setError(
+      fail(
         "Trang quản trị chưa cấu hình Supabase. Cần set NEXT_PUBLIC_SUPABASE_URL và NEXT_PUBLIC_SUPABASE_ANON_KEY trong Vercel rồi deploy lại.",
       );
       return;
@@ -66,7 +80,7 @@ export default function AuthForm({ initialError, next }: { initialError?: string
         password,
       });
       if (signInError) {
-        setError(translateAuthError(signInError.message));
+        fail(translateAuthError(signInError.message));
         return;
       }
       // Kiểm tra quyền quản trị ở phía server (ADMIN_EMAILS).
@@ -75,16 +89,20 @@ export default function AuthForm({ initialError, next }: { initialError?: string
       if (!check.ok) {
         await supabase.auth.signOut();
         if (check.error === "not-configured") {
-          setError("Chưa cấu hình danh sách quản trị (ADMIN_EMAILS).");
+          fail("Chưa cấu hình danh sách quản trị (ADMIN_EMAILS).");
         } else {
-          setError("Tài khoản này không có quyền quản trị.");
+          fail("Tài khoản này không có quyền quản trị.");
         }
         return;
       }
-      router.push(next && next.startsWith("/") ? next : "/admin");
+      // Đăng nhập thành công: sang trang quản trị kèm cờ login=success để
+      // LoginToast hiện toast xanh "Đăng nhập thành công!".
+      const target = next && next.startsWith("/") ? next : "/admin";
+      const sep = target.includes("?") ? "&" : "?";
+      router.push(`${target}${sep}login=success`);
       router.refresh();
     } catch {
-      setError("Không kết nối được tới máy chủ. Kiểm tra mạng rồi thử lại.");
+      fail("Không kết nối được tới máy chủ. Kiểm tra mạng rồi thử lại.");
     } finally {
       setBusy(false);
     }
@@ -92,6 +110,9 @@ export default function AuthForm({ initialError, next }: { initialError?: string
 
   return (
     <form className="auth-card" onSubmit={handleSubmit}>
+      {toast ? (
+        <Toast kind={toast.kind} message={toast.message} onClose={() => setToast(null)} />
+      ) : null}
       <h2>Đăng nhập quản trị</h2>
       <p className="auth-sub">Chỉ tài khoản trong danh sách quản trị mới vào được.</p>
 

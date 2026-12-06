@@ -21,6 +21,20 @@ export function adminErrorMessage(error: unknown): { title: string; message: str
         "Chưa tìm thấy bảng profiles / game_sessions trong Supabase. Chạy file migration 001_auth_progress.sql (repo game chính) một lần trong Supabase Dashboard → SQL Editor rồi tải lại trang.",
     };
   }
+  if (message.includes("Invalid API key")) {
+    return {
+      title: "Service role key không hợp lệ",
+      message:
+        "SUPABASE_SERVICE_ROLE_KEY trong Vercel đã sai hoặc key đó đã bị xóa trong Supabase. Copy Secret key hiện tại trong Supabase Dashboard → Settings → API Keys vào biến đó rồi deploy lại.",
+    };
+  }
+  if (message.includes("permission denied")) {
+    return {
+      title: "Key chưa đủ quyền đọc bảng",
+      message:
+        "SUPABASE_SERVICE_ROLE_KEY trong Vercel đang giữ key anon (Publishable), không phải Secret key, nên Supabase từ chối đọc bảng. Thay bằng Secret key (service_role) trong Supabase Dashboard → Settings → API Keys rồi deploy lại.",
+    };
+  }
   return {
     title: "Không đọc được dữ liệu",
     message: `Supabase báo lỗi: ${message}`,
