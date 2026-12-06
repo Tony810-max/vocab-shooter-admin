@@ -67,8 +67,15 @@ export function validateVocabInput(
   const meaning = asString(o.meaning, 500);
   if (!meaning)
     return { ok: false, error: `Từ "${word}": nghĩa tiếng Việt bắt buộc, tối đa 500 ký tự.` };
-  const example = asString(o.example ?? "", 500);
-  if (example === null) return { ok: false, error: `Từ "${word}": ví dụ tối đa 500 ký tự.` };
+  // Ví dụ là tùy chọn (form không đánh dấu *): rỗng thì nhận là "".
+  // Chỉ báo lỗi khi có nhập mà sai (không phải chuỗi hoặc quá 500 ký tự).
+  // (Giữ kết quả thô ở biến riêng: gộp `?? ""` ngay sẽ làm nhánh lỗi bên
+  // dưới không bao giờ chạy được, vì example không còn null nữa.)
+  const exampleRaw = asOptionalString(o.example, 500);
+  if (o.example !== undefined && o.example !== null && o.example !== "" && exampleRaw === null) {
+    return { ok: false, error: `Từ "${word}": ví dụ tối đa 500 ký tự.` };
+  }
+  const example = exampleRaw ?? "";
   const level = o.level;
   if (typeof level !== "string" || !(VOCAB_LEVELS as readonly string[]).includes(level)) {
     return { ok: false, error: `Từ "${word}": level phải là A1, A2, B1 hoặc B2.` };
