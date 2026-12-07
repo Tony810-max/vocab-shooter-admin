@@ -6,8 +6,39 @@
 // component client (VocabManager, VocabFormModal) dùng chung được. Kiểm tra
 // quyền quản trị nằm ở lib/vocab-admin-server.ts (chỉ route handler import).
 
-export const VOCAB_LEVELS = ["A1", "A2", "B1", "B2"] as const;
-export const VOCAB_TOPICS = ["daily", "work", "travel"] as const;
+export const VOCAB_LEVELS = ["A1", "A2", "B1", "B2", "C1"] as const;
+/** 29 chủ đề — 3 chủ đề gốc đầu tiên, rồi 26 chủ đề mở rộng (migration 006). */
+export const VOCAB_TOPICS = [
+  "daily",
+  "work",
+  "travel",
+  "academic",
+  "business",
+  "communication",
+  "customer_service",
+  "education",
+  "environment",
+  "feelings",
+  "finance",
+  "food",
+  "general",
+  "government",
+  "health",
+  "hospitality",
+  "human_resources",
+  "legal",
+  "marketing",
+  "personality",
+  "relationships",
+  "restaurant",
+  "retail",
+  "safety",
+  "shopping",
+  "society",
+  "technology",
+  "time",
+  "transport",
+] as const;
 
 export type VocabLevel = (typeof VOCAB_LEVELS)[number];
 export type VocabTopic = (typeof VOCAB_TOPICS)[number];
@@ -40,6 +71,32 @@ export const TOPIC_LABELS_VI: Record<VocabTopic, string> = {
   daily: "Đời sống",
   work: "Công việc & Học tập",
   travel: "Du lịch",
+  academic: "Học thuật",
+  business: "Kinh doanh",
+  communication: "Giao tiếp",
+  customer_service: "Chăm sóc khách hàng",
+  education: "Giáo dục",
+  environment: "Môi trường",
+  feelings: "Cảm xúc",
+  finance: "Tài chính",
+  food: "Ẩm thực",
+  general: "Tổng hợp",
+  government: "Chính phủ",
+  health: "Sức khỏe",
+  hospitality: "Khách sạn",
+  human_resources: "Nhân sự",
+  legal: "Pháp luật",
+  marketing: "Tiếp thị",
+  personality: "Tính cách",
+  relationships: "Mối quan hệ",
+  restaurant: "Nhà hàng",
+  retail: "Bán lẻ",
+  safety: "An toàn",
+  shopping: "Mua sắm",
+  society: "Xã hội",
+  technology: "Công nghệ",
+  time: "Thời gian",
+  transport: "Giao thông",
 };
 
 function asString(v: unknown, max: number): string | null {
@@ -78,11 +135,14 @@ export function validateVocabInput(
   const example = exampleRaw ?? "";
   const level = o.level;
   if (typeof level !== "string" || !(VOCAB_LEVELS as readonly string[]).includes(level)) {
-    return { ok: false, error: `Từ "${word}": level phải là A1, A2, B1 hoặc B2.` };
+    return { ok: false, error: `Từ "${word}": level phải là A1, A2, B1, B2 hoặc C1.` };
   }
   const topic = o.topic;
   if (typeof topic !== "string" || !(VOCAB_TOPICS as readonly string[]).includes(topic)) {
-    return { ok: false, error: `Từ "${word}": topic phải là daily, work hoặc travel.` };
+    return {
+      ok: false,
+      error: `Từ "${word}": topic phải là một trong 29 chủ đề (${VOCAB_TOPICS.join(", ")}).`,
+    };
   }
   const phonetic = asOptionalString(o.phonetic, 80);
   if (o.phonetic !== undefined && o.phonetic !== null && o.phonetic !== "" && phonetic === null) {
