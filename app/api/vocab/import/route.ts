@@ -48,12 +48,25 @@ export async function POST(request: NextRequest) {
   }
 
   // Từ đã có trong bảng (để phân biệt thêm mới / cập nhật).
+  // PostgREST mặc định chỉ trả tối đa 1000 hàng nên phải phân trang,
+  // nếu không bảng trên 1000 từ sẽ đếm sai thêm mới / cập nhật.
   let existing = new Set<string>();
   try {
     const admin = getAdminClient();
-    const { data, error } = await admin.from("vocabulary").select("word");
-    if (error) throw new Error(error.message);
-    existing = new Set(((data ?? []) as { word: string }[]).map((r) => r.word.toLowerCase()));
+    const words = new Set<string>();
+    let from = 0;
+    for (;;) {
+      const { data, error } = await admin
+        .from("vocabulary")
+        .select("word")
+        .range(from, from + 999);
+      if (error) throw new Error(error.message);
+      const rows = (data ?? []) as { word: string }[];
+      for (const r of rows) words.add(r.word.toLowerCase());
+      if (rows.length < 1000) break;
+      from += 1000;
+    }
+    existing = words;
   } catch (e) {
     const message = e instanceof Error ? e.message : "Không đọc được bảng vocabulary.";
     return NextResponse.json({ ok: false, error: message }, { status: 500 });
