@@ -241,6 +241,17 @@ export default function VocabManager() {
         >
           ⬆ Tải lên JSON
         </button>
+        <button
+          type="button"
+          className="btn btn-refresh"
+          onClick={() => {
+            refresh();
+            toast("success", "Đã cập nhật dữ liệu mới nhất.");
+          }}
+          disabled={loading || busyAction}
+        >
+          ↻ Làm mới
+        </button>
         <input
           ref={fileRef}
           type="file"

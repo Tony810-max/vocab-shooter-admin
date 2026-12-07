@@ -2,6 +2,7 @@
 // (?page=1, 2, ...).
 import Link from "next/link";
 import AdminError from "@/components/AdminError";
+import RefreshButton from "@/components/RefreshButton";
 import { adminErrorMessage, getSessionsPage } from "@/lib/admin-data";
 import { formatDateTime } from "@/lib/format";
 import clsx from "clsx";
@@ -34,11 +35,14 @@ export default async function SessionsPage({
 
   return (
     <>
-      <div className="page-head">
-        <h1>Phiên chơi</h1>
-        <p>
-          {data.total} phiên chơi đã lưu — mới nhất trước. Trang {data.page} / {data.totalPages}.
-        </p>
+      <div className="page-head page-head-row">
+        <div>
+          <h1>Phiên chơi</h1>
+          <p>
+            {data.total} phiên chơi đã lưu — mới nhất trước. Trang {data.page} / {data.totalPages}.
+          </p>
+        </div>
+        <RefreshButton />
       </div>
       <section className="admin-section">
         {data.rows.length === 0 ? (
