@@ -21,7 +21,10 @@ export default function BarChart({
   const plotHeight = HEIGHT - PAD_TOP - PAD_BOTTOM;
   const slot = (WIDTH - PAD_SIDE * 2) / Math.max(1, data.length);
   const barWidth = Math.max(6, Math.min(26, slot * 0.6));
-  const gridValues = [max, Math.round(max / 2), 0];
+  // gridValues dùng làm key cho <g>: max = 1 thì Math.round(max / 2) cũng
+  // bằng 1 nên [1, 1, 0] trùng key (React cảnh báo "two children with the
+  // same key" và có thể bỏ một đường lưới). Lọc trùng trước khi render.
+  const gridValues = [...new Set([max, Math.round(max / 2), 0])];
 
   return (
     <svg

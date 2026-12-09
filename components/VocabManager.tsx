@@ -3,32 +3,32 @@
 // Dữ liệu sống trong bảng public.vocabulary (migration 003, repo game chính).
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import { useToast } from "@/components/ToastProvider";
 import VocabFormModal from "@/components/VocabFormModal";
+import { invalidateAdminQueries, useAdminVocabQuery, vocabQueryKeyBase } from "@/lib/admin-queries";
 import { TOPIC_LABELS_VI, VOCAB_LEVELS, VOCAB_TOPICS, type VocabRow } from "@/lib/vocab-admin";
 import { formatDate } from "@/lib/format";
 
-interface ListResponse {
-  ok: boolean;
-  rows?: VocabRow[];
-  total?: number;
-  page?: number;
-  totalPages?: number;
-  error?: string;
+/** Giữ lại giá trị trước đó cho tới khi ngừng gõ 300ms — tránh gọi API
+ * từng ký tự như khi đưa thẳng ô tìm kiếm vào query key. */
+function useDebouncedValue(value: string, delayMs: number): string {
+  const [debounced, setDebounced] = useState(value);
+  useEffect(() => {
+    const timer = setTimeout(() => setDebounced(value), delayMs);
+    return () => clearTimeout(timer);
+  }, [value, delayMs]);
+  return debounced;
 }
 
 export default function VocabManager() {
   const toast = useToast();
-  const [rows, setRows] = useState<VocabRow[]>([]);
-  const [total, setTotal] = useState(0);
+  const queryClient = useQueryClient();
   const [page, setPage] = useState(1);
-  const [totalPages, setTotalPages] = useState(1);
   const [q, setQ] = useState("");
   const [level, setLevel] = useState("");
   const [topic, setTopic] = useState("");
-  const [loading, setLoading] = useState(true);
-  const [loadError, setLoadError] = useState("");
   const [modal, setModal] = useState<{ open: boolean; row: VocabRow | null }>({
     open: false,
     row: null,
@@ -37,47 +37,26 @@ export default function VocabManager() {
   const [busyAction, setBusyAction] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
 
-  const fetchList = useCallback(
-    async (opts: { q: string; level: string; topic: string; page: number }) => {
-      setLoading(true);
-      setLoadError("");
-      try {
-        const params = new URLSearchParams({
-          page: String(opts.page),
-          ...(opts.q ? { q: opts.q } : {}),
-          ...(opts.level ? { level: opts.level } : {}),
-          ...(opts.topic ? { topic: opts.topic } : {}),
-        });
-        const res = await fetch(`/api/vocab?${params.toString()}`);
-        const data = (await res.json()) as ListResponse;
-        if (!data.ok) {
-          setLoadError(data.error ?? "Không tải được danh sách từ vựng.");
-          setRows([]);
-          return;
-        }
-        setRows(data.rows ?? []);
-        setTotal(data.total ?? 0);
-        setTotalPages(data.totalPages ?? 1);
-      } catch {
-        setLoadError("Không kết nối được tới máy chủ. Kiểm tra mạng rồi thử lại.");
-        setRows([]);
-      } finally {
-        setLoading(false);
-      }
-    },
-    [],
-  );
+  // Tìm kiếm gõ xong 300ms mới đổi query key (tránh gọi API từng ký tự).
+  // Đổi trang / đổi lọc thì query key đổi ngay, không chờ debounce.
+  const debouncedQ = useDebouncedValue(q, 300);
+  const listQuery = useAdminVocabQuery({ q: debouncedQ, level, topic, page });
+  const rows = listQuery.data?.rows ?? [];
+  const total = listQuery.data?.total ?? 0;
+  const totalPages = listQuery.data?.totalPages ?? 1;
+  // isLoading chỉ đúng khi chưa có dữ liệu nào: vào lại trang đã xem thì
+  // cache trả ngay nên không chớp "Đang tải..."; đổi bộ lọc/trang thì
+  // keepPreviousData giữ bảng cũ trong lúc tải nền.
+  const loading = listQuery.isLoading;
+  const loadError = listQuery.isError
+    ? listQuery.error instanceof Error
+      ? listQuery.error.message
+      : "Không tải được danh sách từ vựng."
+    : "";
 
-  // Tìm kiếm gõ xong 300ms mới gọi API (tránh gọi liên tục từng ký tự).
-  useEffect(() => {
-    const timer = setTimeout(() => {
-      void fetchList({ q, level, topic, page });
-    }, 300);
-    return () => clearTimeout(timer);
-  }, [q, level, topic, page, fetchList]);
-
+  /** Sau thêm/sửa/xoá/nhập: đánh dấu danh sách từ vựng là cũ để tải lại. */
   function refresh() {
-    void fetchList({ q, level, topic, page });
+    invalidateAdminQueries(queryClient, vocabQueryKeyBase);
   }
 
   async function handleDelete(row: VocabRow) {
