@@ -10,7 +10,13 @@ export interface Profile {
 
 export interface GameSession {
   id: string;
-  user_id: string;
+  /** null khi là khách (migration 008: user_id nullable, guest_id text). */
+  user_id: string | null;
+  guest_id: string | null;
+  topic: string | null;
+  mode: string;
+  status: string;
+  finished_at: string | null;
   score: number;
   level: number;
   wpm: number;
@@ -35,7 +41,13 @@ export interface PlayerRow {
 /** Một phiên chơi kèm tên người chơi (trang Phiên chơi / Bảng điều khiển). */
 export interface SessionRow {
   id: string;
-  userId: string;
+  userId: string | null;
+  /** true khi là khách (không có tài khoản) — hiện "Khách" + id ngắn. */
+  isGuest: boolean;
+  guestId: string | null;
+  mode: string;
+  status: string;
+  topic: string | null;
   playerName: string;
   score: number;
   level: number;

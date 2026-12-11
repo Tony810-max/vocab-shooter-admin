@@ -7,7 +7,7 @@
 import Link from "next/link";
 import AdminError from "@/components/AdminError";
 import RefreshButton from "@/components/RefreshButton";
-import { formatDateTime } from "@/lib/format";
+import { formatDateTime, modeLabel, sessionStatusLabel } from "@/lib/format";
 import { adminQueryErrorTitle, useSessionsQuery } from "@/lib/admin-queries";
 import clsx from "clsx";
 
@@ -44,12 +44,14 @@ export default function SessionsSection({ page }: { page: number }) {
                 <thead>
                   <tr>
                     <th>Người chơi</th>
+                    <th>Chế độ</th>
                     <th>Điểm</th>
                     <th>Level</th>
                     <th>WPM</th>
                     <th>Chính xác</th>
                     <th>Từ đúng</th>
                     <th>Từ bị lỡ</th>
+                    <th>Trạng thái</th>
                     <th>Thời gian</th>
                   </tr>
                 </thead>
@@ -59,12 +61,14 @@ export default function SessionsSection({ page }: { page: number }) {
                       <td>
                         <strong>{s.playerName}</strong>
                       </td>
+                      <td>{modeLabel(s.mode)}</td>
                       <td>{s.score}</td>
                       <td>{s.level}</td>
                       <td>{s.wpm}</td>
                       <td>{s.accuracy}%</td>
                       <td>{s.correctCount}</td>
                       <td>{s.missedCount}</td>
+                      <td>{sessionStatusLabel(s.status)}</td>
                       <td>{formatDateTime(s.playedAt)}</td>
                     </tr>
                   ))}

@@ -8,7 +8,7 @@ import AdminError from "@/components/AdminError";
 import BarChart from "@/components/BarChart";
 import HorizontalBars from "@/components/HorizontalBars";
 import RefreshButton from "@/components/RefreshButton";
-import { formatDateTime } from "@/lib/format";
+import { formatDateTime, modeLabel, sessionStatusLabel } from "@/lib/format";
 import { adminQueryErrorTitle, useDashboardQuery } from "@/lib/admin-queries";
 
 const MEDALS = ["🥇", "🥈", "🥉"];
@@ -69,6 +69,14 @@ export default function DashboardSection() {
               <span className="stat-label">Độ chính xác trung bình</span>
               <b>{data.avgAccuracy}%</b>
               <span className="stat-sub">mọi phiên chơi</span>
+            </div>
+            <div className="stat-card">
+              <span className="stat-icon" aria-hidden="true">
+                👤
+              </span>
+              <span className="stat-label">Phiên khách</span>
+              <b>{data.guestGamesCount}</b>
+              <span className="stat-sub">+{data.guestGamesToday} hôm nay</span>
             </div>
           </section>
 
@@ -141,10 +149,12 @@ export default function DashboardSection() {
                   <thead>
                     <tr>
                       <th>Người chơi</th>
+                      <th>Chế độ</th>
                       <th>Điểm</th>
                       <th>Level</th>
                       <th>WPM</th>
                       <th>Chính xác</th>
+                      <th>Trạng thái</th>
                       <th>Thời gian</th>
                     </tr>
                   </thead>
@@ -154,10 +164,12 @@ export default function DashboardSection() {
                         <td>
                           <strong>{s.playerName}</strong>
                         </td>
+                        <td>{modeLabel(s.mode)}</td>
                         <td>{s.score}</td>
                         <td>{s.level}</td>
                         <td>{s.wpm}</td>
                         <td>{s.accuracy}%</td>
+                        <td>{sessionStatusLabel(s.status)}</td>
                         <td>{formatDateTime(s.playedAt)}</td>
                       </tr>
                     ))}

@@ -89,12 +89,13 @@ async function fetchAuthUsers(): Promise<Map<string, { email: string; createdAt:
   return map;
 }
 
-function toSessionRow(s: GameSession, profiles: Map<string, Profile>): SessionRow {
-  const profile = profiles.get(s.user_id);
-  return {
+/** Chuyển một hàng game_sessions thành hàng hiển thị (export để test node). */
+export function toSessionRow(s: GameSession, profiles: Map<string, Profile>): SessionRow {
+  const base = {
     id: s.id,
-    userId: s.user_id,
-    playerName: profile?.display_name?.trim() || `Người chơi ${s.user_id.slice(0, 8)}`,
+    mode: s.mode ?? "shooter",
+    status: s.status ?? "finished",
+    topic: s.topic ?? null,
     score: s.score,
     level: s.level,
     wpm: s.wpm,
@@ -102,6 +103,26 @@ function toSessionRow(s: GameSession, profiles: Map<string, Profile>): SessionRo
     correctCount: s.correct_count,
     missedCount: s.missed_count,
     playedAt: s.played_at,
+  };
+  // Khách (migration 008): không có tài khoản nên không có tên — hiện
+  // "Khách" + 8 ký tự đầu của guest_id để phân biệt các khách với nhau.
+  if (s.user_id === null) {
+    const short = (s.guest_id ?? "").slice(0, 8);
+    return {
+      ...base,
+      userId: null,
+      isGuest: true,
+      guestId: s.guest_id,
+      playerName: short ? `Khách ${short}` : "Khách",
+    };
+  }
+  const profile = profiles.get(s.user_id);
+  return {
+    ...base,
+    userId: s.user_id,
+    isGuest: false,
+    guestId: s.guest_id,
+    playerName: profile?.display_name?.trim() || `Người chơi ${s.user_id.slice(0, 8)}`,
   };
 }
 
@@ -137,6 +158,9 @@ export interface DashboardData {
   levelCounts: LevelCount[];
   gamesToday: number;
   newUsersToday: number;
+  /** Số phiên của khách (chưa đăng nhập) — đếm riêng, không trộn vào top. */
+  guestGamesCount: number;
+  guestGamesToday: number;
 }
 
 /** Khung 14 ngày gần nhất (giờ VN, múi giờ châu Á/Hồ Chí Minh không có DST
@@ -196,7 +220,9 @@ export async function getDashboardData(): Promise<DashboardData> {
 
   const { data, error: e3 } = await admin
     .from("game_sessions")
-    .select("id, user_id, score, level, wpm, accuracy, correct_count, missed_count, played_at");
+    .select(
+      "id, user_id, guest_id, mode, status, score, level, wpm, accuracy, correct_count, missed_count, played_at",
+    );
   if (e3) throw new Error(`Không đọc được bảng game_sessions: ${describePostgrestError(e3)}`);
   const sessions = (data ?? []) as GameSession[];
 
@@ -205,9 +231,11 @@ export async function getDashboardData(): Promise<DashboardData> {
     ? Math.round(sessions.reduce((sum, s) => sum + (s.accuracy ?? 0), 0) / sessions.length)
     : 0;
 
-  // Top 10 người chơi theo điểm cao nhất.
+  // Top 10 người chơi theo điểm cao nhất — chỉ người đã đăng ký; khách
+  // không có danh tính để xếp hạng nên không vào top (đếm riêng bên dưới).
   const byUser = new Map<string, { best: number; games: number }>();
   for (const s of sessions) {
+    if (s.user_id === null) continue;
     const cur = byUser.get(s.user_id) ?? { best: 0, games: 0 };
     cur.best = Math.max(cur.best, s.score ?? 0);
     cur.games += 1;
@@ -252,6 +280,10 @@ export async function getDashboardData(): Promise<DashboardData> {
     levelCounts,
     gamesToday: dailyGames[dailyGames.length - 1]?.value ?? 0,
     newUsersToday: dailyUsers[dailyUsers.length - 1]?.value ?? 0,
+    guestGamesCount: sessions.filter((s) => s.user_id === null).length,
+    guestGamesToday:
+      countByDay(sessions.filter((s) => s.user_id === null).map((s) => s.played_at)).pop()?.value ??
+      0,
   };
 }
 
@@ -276,6 +308,8 @@ export async function getPlayersData(): Promise<PlayerRow[]> {
 
   const stats = new Map<string, { games: number; best: number; correct: number }>();
   for (const s of sessionsRes) {
+    // Hàng khách không có tài khoản — không tính vào thống kê người chơi.
+    if (s.user_id === null) continue;
     const cur = stats.get(s.user_id) ?? { games: 0, best: 0, correct: 0 };
     cur.games += 1;
     cur.best = Math.max(cur.best, s.score ?? 0);
@@ -322,9 +356,12 @@ export async function getSessionsPage(page: number, pageSize = 20): Promise<Sess
   const from = (page - 1) * pageSize;
   const { data, error, count } = await admin
     .from("game_sessions")
-    .select("id, user_id, score, level, wpm, accuracy, correct_count, missed_count, played_at", {
-      count: "exact",
-    })
+    .select(
+      "id, user_id, guest_id, topic, mode, status, finished_at, score, level, wpm, accuracy, correct_count, missed_count, played_at",
+      {
+        count: "exact",
+      },
+    )
     .order("played_at", { ascending: false })
     .range(from, from + pageSize - 1);
   if (error) throw new Error(`Không đọc được bảng game_sessions: ${describePostgrestError(error)}`);

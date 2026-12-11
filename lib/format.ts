@@ -25,3 +25,22 @@ export function formatDate(iso: string): string {
     year: "numeric",
   });
 }
+
+/** Nhãn chế độ chơi của một phiên (migration 008 thêm 'flashcards'). */
+export function modeLabel(mode: string): string {
+  switch (mode) {
+    case "quiz":
+      return "Trắc nghiệm";
+    case "matching":
+      return "Ghép cặp";
+    case "flashcards":
+      return "Lật thẻ";
+    default:
+      return "Bắn cá";
+  }
+}
+
+/** Nhãn trạng thái phiên (migration 008: 'playing' | 'finished'). */
+export function sessionStatusLabel(status: string): string {
+  return status === "playing" ? "Đang chơi" : "Đã xong";
+}
