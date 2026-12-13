@@ -35,6 +35,8 @@ export function modeLabel(mode: string): string {
       return "Ghép cặp";
     case "flashcards":
       return "Lật thẻ";
+    case "grammar":
+      return "Ngữ pháp";
     default:
       return "Bắn cá";
   }
