@@ -37,6 +37,10 @@ export function modeLabel(mode: string): string {
       return "Lật thẻ";
     case "grammar":
       return "Ngữ pháp";
+    case "reading":
+      return "Đọc hiểu";
+    case "writing":
+      return "Luyện viết";
     default:
       return "Bắn cá";
   }
