@@ -7,7 +7,7 @@
 // quyền quản trị nằm ở lib/vocab-admin-server.ts (chỉ route handler import).
 
 export const VOCAB_LEVELS = ["A1", "A2", "B1", "B2", "C1"] as const;
-/** 29 chủ đề — 3 chủ đề gốc đầu tiên, rồi 26 chủ đề mở rộng (migration 006). */
+/** 45 chủ đề — 3 chủ đề gốc, 26 chủ đề mở rộng (migration 006), 16 chủ đề thêm (migration 011). */
 export const VOCAB_TOPICS = [
   "daily",
   "work",
@@ -38,6 +38,22 @@ export const VOCAB_TOPICS = [
   "technology",
   "time",
   "transport",
+  "science",
+  "nature",
+  "animals",
+  "geography",
+  "history",
+  "art",
+  "music",
+  "sports",
+  "home",
+  "family",
+  "body",
+  "clothing",
+  "agriculture",
+  "engineering",
+  "religion",
+  "politics",
 ] as const;
 
 export type VocabLevel = (typeof VOCAB_LEVELS)[number];
@@ -97,6 +113,22 @@ export const TOPIC_LABELS_VI: Record<VocabTopic, string> = {
   technology: "Công nghệ",
   time: "Thời gian",
   transport: "Giao thông",
+  science: "Khoa học",
+  nature: "Thiên nhiên",
+  animals: "Động vật",
+  geography: "Địa lý",
+  history: "Lịch sử",
+  art: "Nghệ thuật",
+  music: "Âm nhạc",
+  sports: "Thể thao",
+  home: "Nhà cửa",
+  family: "Gia đình",
+  body: "Cơ thể",
+  clothing: "Trang phục",
+  agriculture: "Nông nghiệp",
+  engineering: "Kỹ thuật",
+  religion: "Tôn giáo",
+  politics: "Chính trị",
 };
 
 function asString(v: unknown, max: number): string | null {
@@ -141,7 +173,7 @@ export function validateVocabInput(
   if (typeof topic !== "string" || !(VOCAB_TOPICS as readonly string[]).includes(topic)) {
     return {
       ok: false,
-      error: `Từ "${word}": topic phải là một trong 29 chủ đề (${VOCAB_TOPICS.join(", ")}).`,
+      error: `Từ "${word}": topic phải là một trong 45 chủ đề (${VOCAB_TOPICS.join(", ")}).`,
     };
   }
   const phonetic = asOptionalString(o.phonetic, 80);
