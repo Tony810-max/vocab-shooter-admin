@@ -560,6 +560,17 @@ a {
   border-radius: 14px;
   border: 1px solid #e2e8f0;
   box-shadow: 0 2px 10px rgba(8, 58, 99, 0.1);
+  transition: opacity 0.15s ease;
+}
+/* Đang tải nền khi đổi bộ lọc/trang: mờ nhẹ bảng cũ để biết hệ thống
+ * đang làm việc, thay vì đứng yên như bị treo. */
+.table-wrap.is-fetching {
+  opacity: 0.55;
+  pointer-events: none;
+}
+.fetching-note {
+  color: #0a4a7a;
+  font-weight: 600;
 }
 .data-table {
   width: 100%;
@@ -799,7 +810,8 @@ a {
   border: 1px solid #cbd5e1;
   border-radius: 8px;
 }
-.page-link.disabled {
+.page-link.disabled,
+.page-link:disabled {
   opacity: 0.4;
   pointer-events: none;
 }

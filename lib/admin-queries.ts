@@ -29,7 +29,18 @@ export const sessionsQueryKey = (page: number) => ["admin", "sessions", page] as
 export const vocabQueryKeyBase = ["admin", "vocab"] as const;
 /** Một trang danh sách từ vựng với bộ lọc q/level/topic/page hiện tại. */
 export const vocabQueryKey = (params: VocabListParams) =>
-  ["admin", "vocab", params.q, params.level, params.topic, params.page] as const;
+  [
+    "admin",
+    "vocab",
+    params.q,
+    params.level,
+    params.topic,
+    params.page,
+    params.pageSize ?? VOCAB_PAGE_SIZE,
+  ] as const;
+
+/** Số hàng mỗi trang danh sách từ vựng (server kẹp tối đa 100). */
+export const VOCAB_PAGE_SIZE = 50;
 
 /** Bộ lọc + phân trang của danh sách từ vựng (khớp query của GET /api/vocab). */
 export interface VocabListParams {
@@ -37,6 +48,7 @@ export interface VocabListParams {
   level: string;
   topic: string;
   page: number;
+  pageSize?: number;
 }
 
 export interface PlayersResponse {
@@ -53,6 +65,7 @@ export interface VocabListResponse {
   rows: VocabRow[];
   total: number;
   page: number;
+  pageSize: number;
   totalPages: number;
 }
 
@@ -65,11 +78,14 @@ interface AdminApiErrorBody {
   error?: string;
 }
 
-async function fetchJson<T>(url: string): Promise<T> {
+async function fetchJson<T>(url: string, signal?: AbortSignal): Promise<T> {
   let res: Response;
   try {
-    res = await fetch(url);
-  } catch {
+    // Truyền signal của React Query: đổi bộ lọc/trang liên tục thì request
+    // cũ bị huỷ ngay ở client thay vì xếp hàng chạy hết trên máy chủ.
+    res = await fetch(url, { signal });
+  } catch (e) {
+    if (e instanceof DOMException && e.name === "AbortError") throw e;
     throw new Error("Không kết nối được tới máy chủ. Kiểm tra mạng rồi thử lại.");
   }
   const data = (await res.json().catch(() => null)) as (T & AdminApiErrorBody) | null;
@@ -93,7 +109,7 @@ export function adminQueryErrorTitle(error: unknown): string {
 export function usePlayersQuery() {
   return useQuery({
     queryKey: playersQueryKey,
-    queryFn: () => fetchJson<PlayersResponse>("/api/admin/players"),
+    queryFn: ({ signal }) => fetchJson<PlayersResponse>("/api/admin/players", signal),
     staleTime: ADMIN_STALE_TIME,
   });
 }
@@ -104,7 +120,8 @@ export function usePlayersQuery() {
 export function useSessionsQuery(page: number) {
   return useQuery({
     queryKey: sessionsQueryKey(page),
-    queryFn: () => fetchJson<SessionsResponse>(`/api/admin/sessions?page=${page}`),
+    queryFn: ({ signal }) =>
+      fetchJson<SessionsResponse>(`/api/admin/sessions?page=${page}`, signal),
     staleTime: ADMIN_STALE_TIME,
     placeholderData: keepPreviousData,
   });
@@ -114,7 +131,7 @@ export function useSessionsQuery(page: number) {
 export function useDashboardQuery() {
   return useQuery({
     queryKey: dashboardQueryKey,
-    queryFn: () => fetchJson<DashboardResponse>("/api/admin/dashboard"),
+    queryFn: ({ signal }) => fetchJson<DashboardResponse>("/api/admin/dashboard", signal),
     staleTime: ADMIN_STALE_TIME,
   });
 }
@@ -124,13 +141,15 @@ export function useDashboardQuery() {
 export function useAdminVocabQuery(params: VocabListParams) {
   const search = new URLSearchParams({
     page: String(params.page),
+    pageSize: String(params.pageSize ?? VOCAB_PAGE_SIZE),
     ...(params.q ? { q: params.q } : {}),
     ...(params.level ? { level: params.level } : {}),
     ...(params.topic ? { topic: params.topic } : {}),
   });
   return useQuery({
     queryKey: vocabQueryKey(params),
-    queryFn: () => fetchJson<VocabListResponse>(`/api/vocab?${search.toString()}`),
+    queryFn: ({ signal }) =>
+      fetchJson<VocabListResponse>(`/api/vocab?${search.toString()}`, signal),
     staleTime: ADMIN_STALE_TIME,
     placeholderData: keepPreviousData,
   });

@@ -32,6 +32,9 @@ export async function GET() {
       headers: {
         "Content-Type": "application/json; charset=utf-8",
         "Content-Disposition": `attachment; filename="vocab-shooter-tu-vung-${day}.json"`,
+        // Tổng số từ thật trong file (client hiện trong thông báo; số ở
+        // thanh công cụ là số theo bộ lọc nên không dùng được).
+        "X-Total-Count": String(all.length),
       },
     });
   } catch (e) {

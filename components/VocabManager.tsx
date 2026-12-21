@@ -35,6 +35,7 @@ export default function VocabManager() {
   });
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [busyAction, setBusyAction] = useState(false);
+  const [exporting, setExporting] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
 
   // Tìm kiếm gõ xong 300ms mới đổi query key (tránh gọi API từng ký tự).
@@ -46,8 +47,12 @@ export default function VocabManager() {
   const totalPages = listQuery.data?.totalPages ?? 1;
   // isLoading chỉ đúng khi chưa có dữ liệu nào: vào lại trang đã xem thì
   // cache trả ngay nên không chớp "Đang tải..."; đổi bộ lọc/trang thì
-  // keepPreviousData giữ bảng cũ trong lúc tải nền.
+  // keepPreviousData giữ bảng cũ trong lúc tải nền. isFetching cho biết
+  // đang tải nền để hiện dấu hiệu rõ ràng — không có nó, đổi bộ lọc trông
+  // như màn hình bị đứng vì bảng cũ đứng yên không phản hồi gì.
   const loading = listQuery.isLoading;
+  const fetching = listQuery.isFetching && !loading;
+  const hasFilter = debouncedQ !== "" || level !== "" || topic !== "";
   const loadError = listQuery.isError
     ? listQuery.error instanceof Error
       ? listQuery.error.message
@@ -74,6 +79,8 @@ export default function VocabManager() {
         return;
       }
       toast("success", `Đã xoá từ "${row.word}".`);
+      // Xoá hàng cuối cùng của trang > 1: lùi một trang, tránh trang trống.
+      if (rows.length === 1 && page > 1) setPage(page - 1);
       refresh();
     } catch {
       toast("error", "Không kết nối được tới máy chủ.");
@@ -83,7 +90,9 @@ export default function VocabManager() {
   }
 
   async function handleExport() {
-    setBusyAction(true);
+    // Xuất toàn bộ chỉ chạy khi bấm nút (server đọc theo trang 1000 hàng),
+    // không tải sẵn lúc mở trang. Nút đổi nhãn + khoá trong lúc xuất.
+    setExporting(true);
     try {
       const res = await fetch("/api/vocab/export");
       if (!res.ok) {
@@ -99,11 +108,17 @@ export default function VocabManager() {
       a.download = name ?? "vocab-shooter-tu-vung.json";
       a.click();
       URL.revokeObjectURL(url);
-      toast("success", `Đã tải xuống ${total} từ vựng (file JSON).`);
+      const exported = res.headers.get("X-Total-Count");
+      toast(
+        "success",
+        exported
+          ? `Đã tải xuống toàn bộ ${exported} từ vựng (file JSON).`
+          : "Đã tải xuống toàn bộ từ vựng (file JSON).",
+      );
     } catch {
       toast("error", "Không kết nối được tới máy chủ.");
     } finally {
-      setBusyAction(false);
+      setExporting(false);
     }
   }
 
@@ -197,7 +212,9 @@ export default function VocabManager() {
             </option>
           ))}
         </select>
-        <span className="toolbar-count">{total} từ</span>
+        <span className="toolbar-count" aria-live="polite">
+          {total} từ{fetching ? <span className="fetching-note"> · Đang tải…</span> : null}
+        </span>
       </div>
 
       <div className="toolbar">
@@ -208,9 +225,9 @@ export default function VocabManager() {
           type="button"
           className="btn btn-refresh"
           onClick={handleExport}
-          disabled={busyAction}
+          disabled={busyAction || exporting}
         >
-          ⬇ Tải xuống JSON
+          {exporting ? "Đang xuất file…" : "⬇ Tải xuống JSON"}
         </button>
         <button
           type="button"
@@ -246,20 +263,42 @@ export default function VocabManager() {
       {loading ? (
         <p className="empty-note">Đang tải danh sách từ vựng…</p>
       ) : loadError ? (
-        <p className="admin-error" role="alert">
-          {loadError}
+        <div className="admin-error" role="alert">
+          <p>{loadError}</p>
+          <button
+            type="button"
+            className="btn btn-refresh"
+            onClick={() => void listQuery.refetch()}
+            disabled={listQuery.isFetching}
+          >
+            ↻ Thử lại
+          </button>
+        </div>
+      ) : rows.length === 0 && hasFilter ? (
+        <p className="empty-note">
+          Không tìm thấy từ nào khớp với bộ lọc hiện tại.{" "}
+          <button
+            type="button"
+            className="btn btn-small-action"
+            onClick={() => {
+              setQ("");
+              setLevel("");
+              setTopic("");
+              setPage(1);
+            }}
+          >
+            Xoá bộ lọc
+          </button>
         </p>
-      ) : rows.length === 0 && total === 0 ? (
+      ) : rows.length === 0 ? (
         <p className="empty-note">
           Bảng từ vựng đang trống. Hãy bấm <b>Tải lên JSON</b> và chọn file từ vựng (vd: file
           vocab-full.json gồm 1414 từ) để nhập toàn bộ vào bảng. Từ đã có trong bảng sẽ được cập
           nhật thay vì tạo trùng.
         </p>
-      ) : rows.length === 0 ? (
-        <p className="empty-note">Không tìm thấy từ nào khớp với bộ lọc hiện tại.</p>
       ) : (
         <>
-          <div className="table-wrap">
+          <div className={fetching ? "table-wrap is-fetching" : "table-wrap"} aria-busy={fetching}>
             <table className="data-table">
               <thead>
                 <tr>
@@ -319,18 +358,19 @@ export default function VocabManager() {
             <button
               type="button"
               className="page-link"
-              disabled={page <= 1}
+              disabled={page <= 1 || fetching}
               onClick={() => setPage((p) => Math.max(1, p - 1))}
             >
               ← Trước
             </button>
             <span>
               Trang {page} / {totalPages}
+              {fetching ? " · Đang tải…" : ""}
             </span>
             <button
               type="button"
               className="page-link"
-              disabled={page >= totalPages}
+              disabled={page >= totalPages || fetching}
               onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
             >
               Sau →
