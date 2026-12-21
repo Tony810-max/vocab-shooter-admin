@@ -168,6 +168,28 @@ export interface LevelCount {
   games: number;
 }
 
+/** Một ngày tách khách / đã đăng ký (biểu đồ cột chồng 14 ngày). */
+export interface DaySplit {
+  date: string;
+  label: string;
+  guest: number;
+  registered: number;
+}
+
+/** Độ chính xác trung bình một ngày; accuracy null = ngày không có ván. */
+export interface DayAccuracy {
+  date: string;
+  label: string;
+  accuracy: number | null;
+  games: number;
+}
+
+/** Số ván theo thứ trong tuần (giờ VN, Thứ 2 → Chủ nhật). */
+export interface WeekdayCount {
+  label: string;
+  games: number;
+}
+
 /** Số phiên chơi theo chế độ (mode thô trong DB, nhãn hiển thị ở client). */
 export interface ModeCount {
   mode: string;
@@ -219,6 +241,14 @@ export interface DashboardData {
   /** Phiên đã xong / còn đang chơi (chưa kết thúc). */
   finishedCount: number;
   playingCount: number;
+  /** Khách / đã đăng ký mỗi ngày, 14 ngày gần nhất (cột chồng). */
+  dailySplit: DaySplit[];
+  /** Độ chính xác trung bình mỗi ngày, 14 ngày gần nhất (đường). */
+  dailyAccuracy: DayAccuracy[];
+  /** Số ván theo thứ trong tuần, toàn bộ thời gian (giờ VN). */
+  weekdayCounts: WeekdayCount[];
+  /** Tổng lượt trả lời sai (missed_count) mọi phiên. */
+  totalMissed: number;
 }
 
 /** Khung 14 ngày gần nhất (giờ VN, múi giờ châu Á/Hồ Chí Minh không có DST
@@ -383,6 +413,65 @@ export async function getDashboardData(): Promise<DashboardData> {
   }
   const guestGamesCount = sessions.filter((s) => s.user_id === null).length;
 
+  // Cột chồng khách / đã đăng ký + độ chính xác theo ngày (14 ngày, giờ VN).
+  const frame = last14Days();
+  const keyFmt = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Ho_Chi_Minh",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  });
+  const splitMap = new Map<string, { guest: number; registered: number }>();
+  const accMap = new Map<string, { sum: number; games: number }>();
+  for (const s of sessions) {
+    const d = new Date(s.played_at);
+    if (Number.isNaN(d.getTime())) continue;
+    const key = keyFmt.format(d);
+    const split = splitMap.get(key) ?? { guest: 0, registered: 0 };
+    if (s.user_id === null) split.guest += 1;
+    else split.registered += 1;
+    splitMap.set(key, split);
+    const acc = accMap.get(key) ?? { sum: 0, games: 0 };
+    acc.sum += s.accuracy ?? 0;
+    acc.games += 1;
+    accMap.set(key, acc);
+  }
+  const dailySplit: DaySplit[] = frame.map((day) => ({
+    date: day.key,
+    label: day.label,
+    guest: splitMap.get(day.key)?.guest ?? 0,
+    registered: splitMap.get(day.key)?.registered ?? 0,
+  }));
+  const dailyAccuracy: DayAccuracy[] = frame.map((day) => {
+    const acc = accMap.get(day.key);
+    return {
+      date: day.key,
+      label: day.label,
+      accuracy: acc && acc.games > 0 ? Math.round(acc.sum / acc.games) : null,
+      games: acc?.games ?? 0,
+    };
+  });
+
+  // Ván theo thứ trong tuần (giờ VN): người chơi hay chơi thứ mấy.
+  const weekdayFmt = new Intl.DateTimeFormat("en-US", {
+    timeZone: "Asia/Ho_Chi_Minh",
+    weekday: "short",
+  });
+  const weekdayOrder = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+  const weekdayLabels = ["Thứ 2", "Thứ 3", "Thứ 4", "Thứ 5", "Thứ 6", "Thứ 7", "CN"];
+  const weekdayMap = new Map<string, number>();
+  for (const s of sessions) {
+    const d = new Date(s.played_at);
+    if (Number.isNaN(d.getTime())) continue;
+    const wd = weekdayFmt.format(d);
+    weekdayMap.set(wd, (weekdayMap.get(wd) ?? 0) + 1);
+  }
+  const weekdayCounts: WeekdayCount[] = weekdayOrder.map((wd, i) => ({
+    label: weekdayLabels[i],
+    games: weekdayMap.get(wd) ?? 0,
+  }));
+  const totalMissed = sessions.reduce((sum, s) => sum + (s.missed_count ?? 0), 0);
+
   return {
     usersCount: usersCount ?? 0,
     gamesCount: gamesCount ?? 0,
@@ -408,6 +497,10 @@ export async function getDashboardData(): Promise<DashboardData> {
     distinctGuests: guestIds.size,
     finishedCount,
     playingCount,
+    dailySplit,
+    dailyAccuracy,
+    weekdayCounts,
+    totalMissed,
   };
 }
 
@@ -420,20 +513,29 @@ export async function getPlayersData(): Promise<PlayerRow[]> {
     fetchProfiles(),
     fetchAuthUsers(),
     // Phân trang 1000/trang — select thường bị cắt cụt âm thầm ở 1000 phiên.
-    fetchAllRows<Pick<GameSession, "user_id" | "score" | "correct_count">>(
+    fetchAllRows<Pick<GameSession, "user_id" | "score" | "correct_count" | "played_at">>(
       "game_sessions",
-      "user_id, score, correct_count",
+      "user_id, score, correct_count, played_at",
     ),
   ]);
 
-  const stats = new Map<string, { games: number; best: number; correct: number }>();
+  const stats = new Map<
+    string,
+    { games: number; best: number; correct: number; lastPlayedAt: string | null }
+  >();
   for (const s of sessionsRes) {
     // Hàng khách không có tài khoản — không tính vào thống kê người chơi.
     if (s.user_id === null) continue;
-    const cur = stats.get(s.user_id) ?? { games: 0, best: 0, correct: 0 };
+    const cur = stats.get(s.user_id) ?? { games: 0, best: 0, correct: 0, lastPlayedAt: null };
     cur.games += 1;
     cur.best = Math.max(cur.best, s.score ?? 0);
     cur.correct += s.correct_count ?? 0;
+    if (
+      s.played_at &&
+      (cur.lastPlayedAt === null || +new Date(s.played_at) > +new Date(cur.lastPlayedAt))
+    ) {
+      cur.lastPlayedAt = s.played_at;
+    }
     stats.set(s.user_id, cur);
   }
 
@@ -441,7 +543,7 @@ export async function getPlayersData(): Promise<PlayerRow[]> {
   const rows: PlayerRow[] = [...ids].map((id) => {
     const profile = profiles.get(id);
     const authUser = authUsers.get(id);
-    const s = stats.get(id) ?? { games: 0, best: 0, correct: 0 };
+    const s = stats.get(id) ?? { games: 0, best: 0, correct: 0, lastPlayedAt: null };
     const email = authUser?.email ?? "";
     return {
       id,
@@ -452,6 +554,7 @@ export async function getPlayersData(): Promise<PlayerRow[]> {
       games: s.games,
       bestScore: s.best,
       totalCorrect: s.correct,
+      lastPlayedAt: s.lastPlayedAt,
     };
   });
 

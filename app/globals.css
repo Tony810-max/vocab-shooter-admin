@@ -469,6 +469,90 @@ a {
   font-size: 0.95rem;
 }
 
+/* ---------- Donut + chú thích biểu đồ ---------- */
+.donut-wrap {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  flex-wrap: wrap;
+}
+.donut-chart {
+  width: 170px;
+  height: 170px;
+  flex-shrink: 0;
+}
+.donut-total {
+  fill: #083a63;
+  font-size: 30px;
+  font-weight: 800;
+}
+.donut-center-label {
+  fill: #64748b;
+  font-size: 12px;
+}
+.donut-legend {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  flex: 1;
+  min-width: 180px;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+.donut-legend li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: #0b2239;
+}
+.donut-legend-zero {
+  opacity: 0.45;
+}
+.donut-dot {
+  width: 11px;
+  height: 11px;
+  border-radius: 3px;
+  flex-shrink: 0;
+  display: inline-block;
+}
+.donut-legend-label {
+  flex: 1;
+  font-weight: 600;
+}
+.donut-legend-pct {
+  color: #64748b;
+  width: 42px;
+  text-align: right;
+}
+.chart-legend {
+  list-style: none;
+  margin: 8px 0 0;
+  padding: 0;
+  display: flex;
+  gap: 18px;
+  flex-wrap: wrap;
+  color: #0b2239;
+  font-weight: 600;
+}
+.chart-legend li {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+.th-sort {
+  background: none;
+  border: none;
+  padding: 0;
+  font: inherit;
+  font-weight: inherit;
+  color: inherit;
+  cursor: pointer;
+}
+.th-sort:hover {
+  text-decoration: underline;
+}
+
 /* ---------- Bảng dữ liệu ---------- */
 .table-wrap {
   overflow-x: auto;

@@ -3,11 +3,13 @@
 
 import { useMemo, useState } from "react";
 import { useToast } from "@/components/ToastProvider";
-import { formatDate } from "@/lib/format";
+import { formatDate, formatDateTime } from "@/lib/format";
 import type { PlayerRow } from "@/lib/types";
 
 export default function PlayersTable({ players }: { players: PlayerRow[] }) {
   const [query, setQuery] = useState("");
+  // Sắp xếp theo lần cuối chơi: null = giữ thứ tự mặc định (nhiều ván nhất).
+  const [lastPlayedSort, setLastPlayedSort] = useState<"desc" | "asc" | null>(null);
   const toast = useToast();
 
   async function copyEmail(player: PlayerRow) {
@@ -21,11 +23,21 @@ export default function PlayersTable({ players }: { players: PlayerRow[] }) {
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
-    if (!q) return players;
-    return players.filter(
-      (p) => p.displayName.toLowerCase().includes(q) || p.email.toLowerCase().includes(q),
-    );
-  }, [players, query]);
+    const base = !q
+      ? players
+      : players.filter(
+          (p) => p.displayName.toLowerCase().includes(q) || p.email.toLowerCase().includes(q),
+        );
+    if (!lastPlayedSort) return base;
+    // Chưa chơi (null) luôn xếp cuối, bất kể chiều sắp xếp.
+    return [...base].sort((a, b) => {
+      if (a.lastPlayedAt === null && b.lastPlayedAt === null) return 0;
+      if (a.lastPlayedAt === null) return 1;
+      if (b.lastPlayedAt === null) return -1;
+      const diff = +new Date(a.lastPlayedAt) - +new Date(b.lastPlayedAt);
+      return lastPlayedSort === "desc" ? -diff : diff;
+    });
+  }, [players, query, lastPlayedSort]);
 
   return (
     <>
@@ -55,6 +67,17 @@ export default function PlayersTable({ players }: { players: PlayerRow[] }) {
                 <th>Số ván</th>
                 <th>Điểm cao nhất</th>
                 <th>Tổng từ đúng</th>
+                <th>
+                  <button
+                    type="button"
+                    className="th-sort"
+                    onClick={() => setLastPlayedSort((cur) => (cur === "desc" ? "asc" : "desc"))}
+                    title="Sắp xếp theo lần cuối chơi"
+                  >
+                    Lần cuối chơi
+                    {lastPlayedSort === "desc" ? " ↓" : lastPlayedSort === "asc" ? " ↑" : ""}
+                  </button>
+                </th>
                 <th>Tham gia</th>
               </tr>
             </thead>
@@ -81,6 +104,7 @@ export default function PlayersTable({ players }: { players: PlayerRow[] }) {
                   <td>{p.games}</td>
                   <td>{p.bestScore}</td>
                   <td>{p.totalCorrect}</td>
+                  <td>{p.lastPlayedAt ? formatDateTime(p.lastPlayedAt) : "Chưa chơi"}</td>
                   <td>{formatDate(p.createdAt)}</td>
                 </tr>
               ))}

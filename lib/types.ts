@@ -36,6 +36,8 @@ export interface PlayerRow {
   games: number;
   bestScore: number;
   totalCorrect: number;
+  /** Lần chơi gần nhất (played_at mới nhất); null = chưa chơi ván nào. */
+  lastPlayedAt: string | null;
 }
 
 /** Một phiên chơi kèm tên người chơi (trang Phiên chơi / Bảng điều khiển). */

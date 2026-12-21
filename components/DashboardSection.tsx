@@ -6,12 +6,26 @@
 import Link from "next/link";
 import AdminError from "@/components/AdminError";
 import BarChart from "@/components/BarChart";
+import DonutChart from "@/components/DonutChart";
 import HorizontalBars from "@/components/HorizontalBars";
+import LineChart from "@/components/LineChart";
+import StackedBarChart from "@/components/StackedBarChart";
 import RefreshButton from "@/components/RefreshButton";
 import { formatDateTime, modeLabel, sessionStatusLabel } from "@/lib/format";
 import { adminQueryErrorTitle, useDashboardQuery } from "@/lib/admin-queries";
 
 const MEDALS = ["🥇", "🥈", "🥉"];
+
+/** Màu cố định theo chế độ để donut/chú thích nhất quán giữa các lần tải. */
+const MODE_COLORS: Record<string, string> = {
+  shooter: "#0a4a7a",
+  quiz: "#ff6b57",
+  matching: "#f7b731",
+  flashcards: "#1dd1a1",
+  grammar: "#6c5ce7",
+  reading: "#00b8d9",
+  writing: "#e84393",
+};
 
 export default function DashboardSection() {
   const { data, isLoading, isError, error } = useDashboardQuery();
@@ -136,7 +150,11 @@ export default function DashboardSection() {
               {data.usersCount === 0 ? (
                 <p className="empty-note">Chưa có người chơi nào đăng ký.</p>
               ) : (
-                <BarChart data={data.dailyUsers} color="#1dd1a1" unit="người" />
+                <LineChart
+                  data={data.dailyUsers.map((d) => ({ label: d.label, value: d.value }))}
+                  color="#1dd1a1"
+                  unit=" người"
+                />
               )}
             </section>
           </div>
@@ -182,22 +200,89 @@ export default function DashboardSection() {
           </div>
 
           <div className="chart-grid">
-            <section className="chart-card" aria-label="Phiên chơi theo chế độ">
-              <h2>Phiên chơi theo chế độ</h2>
+            <section className="chart-card" aria-label="Tỉ lệ phiên chơi theo chế độ">
+              <h2>Tỉ lệ phiên theo chế độ</h2>
               {data.gamesCount === 0 ? (
                 <p className="empty-note">Chưa có phiên chơi nào được lưu.</p>
               ) : (
-                <HorizontalBars
-                  items={data.modeCounts.map((m) => ({
+                <DonutChart
+                  slices={data.modeCounts.map((m) => ({
                     label: modeLabel(m.mode),
                     value: m.games,
-                    sub:
-                      data.gamesCount > 0
-                        ? `${Math.round((m.games / data.gamesCount) * 100)}%`
-                        : undefined,
+                    color: MODE_COLORS[m.mode] ?? "#94a3b8",
+                  }))}
+                  centerLabel="phiên chơi"
+                  unit="phiên"
+                />
+              )}
+            </section>
+            <section className="chart-card" aria-label="Khách và người đã đăng ký theo ngày">
+              <h2>Khách / đã đăng ký — 14 ngày qua</h2>
+              {data.gamesCount === 0 ? (
+                <p className="empty-note">Chưa có phiên chơi nào được lưu.</p>
+              ) : (
+                <StackedBarChart
+                  data={data.dailySplit}
+                  bottomLabel="Đã đăng ký"
+                  topLabel="Khách"
+                  unit="phiên"
+                />
+              )}
+            </section>
+          </div>
+
+          <div className="chart-grid">
+            <section className="chart-card" aria-label="Độ chính xác trung bình theo ngày">
+              <h2>Độ chính xác — 14 ngày qua</h2>
+              {data.gamesCount === 0 ? (
+                <p className="empty-note">Chưa có phiên chơi nào được lưu.</p>
+              ) : (
+                <LineChart
+                  data={data.dailyAccuracy.map((d) => ({
+                    label: d.label,
+                    value: d.accuracy,
+                    tooltip:
+                      d.accuracy === null
+                        ? `${d.label}: không có ván nào`
+                        : `${d.label}: ${d.accuracy}% (${d.games} ván)`,
                   }))}
                   color="#6c5ce7"
-                  unit="phiên"
+                  unit="%"
+                  maxValue={100}
+                />
+              )}
+            </section>
+            <section className="chart-card" aria-label="Ván chơi theo thứ trong tuần">
+              <h2>Ván chơi theo thứ trong tuần</h2>
+              {data.gamesCount === 0 ? (
+                <p className="empty-note">Chưa có phiên chơi nào được lưu.</p>
+              ) : (
+                <BarChart
+                  data={data.weekdayCounts.map((w) => ({
+                    date: w.label,
+                    label: w.label,
+                    value: w.games,
+                  }))}
+                  color="#e84393"
+                  unit="ván"
+                />
+              )}
+            </section>
+          </div>
+
+          <div className="chart-grid">
+            <section className="chart-card" aria-label="Tỉ lệ trả lời đúng và sai">
+              <h2>Trả lời đúng / sai</h2>
+              {data.totalCorrect + data.totalMissed === 0 ? (
+                <p className="empty-note">Chưa có lượt trả lời nào được lưu.</p>
+              ) : (
+                <DonutChart
+                  slices={[
+                    { label: "Đúng", value: data.totalCorrect, color: "#1dd1a1" },
+                    { label: "Sai", value: data.totalMissed, color: "#ff6b57" },
+                  ]}
+                  centerLabel="lượt trả lời"
+                  unit="lượt"
                 />
               )}
             </section>
