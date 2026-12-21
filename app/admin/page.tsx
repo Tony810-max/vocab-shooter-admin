@@ -1,5 +1,5 @@
 // Bảng điều khiển: thẻ thống kê + biểu đồ 14 ngày + top người chơi
-// + phân bố level + 20 phiên gần nhất.
+// + phân bố level/chế độ + thống kê người dùng + 10 phiên gần nhất.
 //
 // Số liệu đọc ở phía client qua useQuery (DashboardSection) để vào lại
 // trang trong 30s thì lấy từ cache thay vì gọi Supabase + hiện skeleton

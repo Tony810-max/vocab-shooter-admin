@@ -309,6 +309,22 @@ a {
 .admin-main a {
   color: #0a4a7a;
 }
+.section-title {
+  color: #083a63;
+  margin: 22px 0 0;
+  font-size: 1.3rem;
+}
+.stat-grid-tight {
+  margin-top: 12px;
+}
+.chart-subhead {
+  color: #475569;
+  margin: 14px 0 8px;
+  font-size: 0.95rem;
+}
+.chart-subhead:first-of-type {
+  margin-top: 2px;
+}
 
 /* ---------- Thẻ thống kê ---------- */
 .stat-grid {

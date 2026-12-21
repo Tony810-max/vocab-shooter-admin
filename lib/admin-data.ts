@@ -69,22 +69,47 @@ export function adminErrorMessage(error: unknown): { title: string; message: str
   };
 }
 
-async function fetchProfiles(): Promise<Map<string, Profile>> {
+/**
+ * Đọc TOÀN BỘ một bảng theo từng trang 1000 hàng. PostgREST giới hạn mỗi
+ * truy vấn tối đa 1000 hàng — select không phân trang sẽ bị cắt cụt âm thầm
+ * khi bảng lớn hơn 1000 hàng và mọi thống kê tổng hợp đều sai. Hàm này lặp
+ * range() cho tới khi trang cuối trả về ít hơn 1000 hàng.
+ */
+async function fetchAllRows<T>(table: string, columns: string): Promise<T[]> {
   const admin = getAdminClient();
-  const { data, error } = await admin.from("profiles").select("id, display_name, created_at");
-  if (error) throw new Error(`Không đọc được bảng profiles: ${describePostgrestError(error)}`);
+  const PAGE = 1000;
+  const rows: T[] = [];
+  for (let from = 0; ; from += PAGE) {
+    const { data, error } = await admin
+      .from(table)
+      .select(columns)
+      .range(from, from + PAGE - 1);
+    if (error) throw new Error(`Không đọc được bảng ${table}: ${describePostgrestError(error)}`);
+    const page = (data ?? []) as T[];
+    rows.push(...page);
+    if (page.length < PAGE) break;
+  }
+  return rows;
+}
+
+async function fetchProfiles(): Promise<Map<string, Profile>> {
+  const rows = await fetchAllRows<Profile>("profiles", "id, display_name, created_at");
   const map = new Map<string, Profile>();
-  for (const row of (data ?? []) as Profile[]) map.set(row.id, row);
+  for (const row of rows) map.set(row.id, row);
   return map;
 }
 
 async function fetchAuthUsers(): Promise<Map<string, { email: string; createdAt: string }>> {
   const admin = getAdminClient();
-  const { data, error } = await admin.auth.admin.listUsers({ page: 1, perPage: 1000 });
-  if (error) throw new Error(`Không đọc được danh sách tài khoản: ${error.message}`);
   const map = new Map<string, { email: string; createdAt: string }>();
-  for (const u of data.users) {
-    map.set(u.id, { email: u.email ?? "", createdAt: u.created_at });
+  // listUsers cũng phân trang (tối đa 1000/trang) — lặp tới trang cuối.
+  for (let page = 1; ; page++) {
+    const { data, error } = await admin.auth.admin.listUsers({ page, perPage: 1000 });
+    if (error) throw new Error(`Không đọc được danh sách tài khoản: ${error.message}`);
+    for (const u of data.users) {
+      map.set(u.id, { email: u.email ?? "", createdAt: u.created_at });
+    }
+    if (data.users.length < 1000) break;
   }
   return map;
 }
@@ -143,12 +168,30 @@ export interface LevelCount {
   games: number;
 }
 
+/** Số phiên chơi theo chế độ (mode thô trong DB, nhãn hiển thị ở client). */
+export interface ModeCount {
+  mode: string;
+  games: number;
+}
+
+/** Các chế độ đã biết, đúng thứ tự hiển thị khi số ván bằng nhau. */
+export const KNOWN_MODES = [
+  "shooter",
+  "quiz",
+  "matching",
+  "flashcards",
+  "grammar",
+  "reading",
+  "writing",
+] as const;
+
 export interface DashboardData {
   usersCount: number;
   gamesCount: number;
   totalCorrect: number;
   avgAccuracy: number;
   topPlayers: { userId: string; name: string; bestScore: number; games: number }[];
+  /** 10 phiên chơi gần nhất (bảng điều khiển chỉ hiện 10, xem thêm ở trang Phiên chơi). */
   recent: SessionRow[];
   /** Ván chơi mỗi ngày, 14 ngày gần nhất (kết thúc hôm nay, giờ VN). */
   dailyGames: DayCount[];
@@ -156,11 +199,26 @@ export interface DashboardData {
   dailyUsers: DayCount[];
   /** Số ván theo level, tăng dần theo level. */
   levelCounts: LevelCount[];
+  /** Số phiên theo chế độ — đủ 7 chế độ đã biết (kể cả 0), nhiều nhất trước. */
+  modeCounts: ModeCount[];
   gamesToday: number;
   newUsersToday: number;
+  /** Tài khoản mới trong 7 / 30 ngày gần nhất (gồm hôm nay, giờ VN). */
+  newUsers7d: number;
+  newUsers30d: number;
+  /** Người đã đăng ký có ít nhất 1 phiên trong 7 / 30 ngày gần nhất. */
+  activeUsers7d: number;
+  activeUsers30d: number;
   /** Số phiên của khách (chưa đăng nhập) — đếm riêng, không trộn vào top. */
   guestGamesCount: number;
   guestGamesToday: number;
+  /** Số phiên của người đã đăng ký. */
+  registeredGamesCount: number;
+  /** Số khách phân biệt (theo guest_id) đã từng chơi. */
+  distinctGuests: number;
+  /** Phiên đã xong / còn đang chơi (chưa kết thúc). */
+  finishedCount: number;
+  playingCount: number;
 }
 
 /** Khung 14 ngày gần nhất (giờ VN, múi giờ châu Á/Hồ Chí Minh không có DST
@@ -184,6 +242,23 @@ function last14Days(): { key: string; label: string }[] {
     days.push({ key: keyFmt.format(d), label: labelFmt.format(d) });
   }
   return days;
+}
+
+/**
+ * Mốc bắt đầu của cửa sổ N ngày gần nhất gồm hôm nay (giờ VN): 00:00 của
+ * ngày cách đây N-1 ngày. VN không có DST nên tính theo mili-giây an toàn.
+ */
+function vnWindowStartMs(days: number): number {
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Ho_Chi_Minh",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).formatToParts(new Date());
+  const get = (type: string) => Number(parts.find((p) => p.type === type)?.value ?? 0);
+  // 00:00 giờ VN = 17:00 UTC hôm trước (UTC+7).
+  const todayStartUtc = Date.UTC(get("year"), get("month") - 1, get("day")) - 7 * 3600000;
+  return todayStartUtc - (days - 1) * 86400000;
 }
 
 /** Đếm các mốc thời gian ISO theo từng ngày (giờ VN). */
@@ -218,13 +293,12 @@ export async function getDashboardData(): Promise<DashboardData> {
   if (e1) throw new Error(`Không đọc được bảng profiles: ${describePostgrestError(e1)}`);
   if (e2) throw new Error(`Không đọc được bảng game_sessions: ${describePostgrestError(e2)}`);
 
-  const { data, error: e3 } = await admin
-    .from("game_sessions")
-    .select(
-      "id, user_id, guest_id, mode, status, score, level, wpm, accuracy, correct_count, missed_count, played_at",
-    );
-  if (e3) throw new Error(`Không đọc được bảng game_sessions: ${describePostgrestError(e3)}`);
-  const sessions = (data ?? []) as GameSession[];
+  // Đọc toàn bộ phiên theo trang 1000 — select thường bị PostgREST cắt ở
+  // 1000 hàng và thống kê (tổng từ đúng, top, biểu đồ) sẽ sai âm thầm.
+  const sessions = await fetchAllRows<GameSession>(
+    "game_sessions",
+    "id, user_id, guest_id, mode, status, score, level, wpm, accuracy, correct_count, missed_count, played_at",
+  );
 
   const totalCorrect = sessions.reduce((sum, s) => sum + (s.correct_count ?? 0), 0);
   const avgAccuracy = sessions.length
@@ -252,9 +326,11 @@ export async function getDashboardData(): Promise<DashboardData> {
       games: stats.games,
     }));
 
+  // Bảng điều khiển chỉ hiện 10 phiên gần nhất; danh sách đầy đủ (phân
+  // trang) nằm ở trang Phiên chơi qua nút "Xem thêm".
   const recent = [...sessions]
     .sort((a, b) => +new Date(b.played_at) - +new Date(a.played_at))
-    .slice(0, 20)
+    .slice(0, 10)
     .map((s) => toSessionRow(s, profiles));
 
   // Biểu đồ: ván chơi + người mới theo ngày (14 ngày), ván theo level.
@@ -268,6 +344,45 @@ export async function getDashboardData(): Promise<DashboardData> {
     .sort((a, b) => a[0] - b[0])
     .map(([level, games]) => ({ level, games }));
 
+  // Phiên theo chế độ: đủ 7 chế độ đã biết (kể cả 0 để thấy chế độ chưa ai
+  // chơi), chế độ lạ trong DB (nếu có) xếp cuối. Nhiều phiên nhất lên trước.
+  const modeMap = new Map<string, number>();
+  for (const s of sessions) {
+    const mode = s.mode ?? "shooter";
+    modeMap.set(mode, (modeMap.get(mode) ?? 0) + 1);
+  }
+  const knownOrder = new Map<string, number>(KNOWN_MODES.map((m, i) => [m, i]));
+  const modeCounts: ModeCount[] = [...new Set([...KNOWN_MODES, ...modeMap.keys()])]
+    .map((mode) => ({ mode, games: modeMap.get(mode) ?? 0 }))
+    .sort(
+      (a, b) =>
+        b.games - a.games || (knownOrder.get(a.mode) ?? 99) - (knownOrder.get(b.mode) ?? 99),
+    );
+
+  // Thống kê người dùng theo cửa sổ 7 / 30 ngày (gồm hôm nay, giờ VN).
+  const start7d = vnWindowStartMs(7);
+  const start30d = vnWindowStartMs(30);
+  const profileList = [...profiles.values()];
+  const newUsers7d = profileList.filter((p) => +new Date(p.created_at) >= start7d).length;
+  const newUsers30d = profileList.filter((p) => +new Date(p.created_at) >= start30d).length;
+  const active7d = new Set<string>();
+  const active30d = new Set<string>();
+  const guestIds = new Set<string>();
+  let finishedCount = 0;
+  let playingCount = 0;
+  for (const s of sessions) {
+    if ((s.status ?? "finished") === "playing") playingCount += 1;
+    else finishedCount += 1;
+    if (s.user_id === null) {
+      if (s.guest_id) guestIds.add(s.guest_id);
+      continue;
+    }
+    const playedMs = +new Date(s.played_at);
+    if (playedMs >= start7d) active7d.add(s.user_id);
+    if (playedMs >= start30d) active30d.add(s.user_id);
+  }
+  const guestGamesCount = sessions.filter((s) => s.user_id === null).length;
+
   return {
     usersCount: usersCount ?? 0,
     gamesCount: gamesCount ?? 0,
@@ -278,12 +393,21 @@ export async function getDashboardData(): Promise<DashboardData> {
     dailyGames,
     dailyUsers,
     levelCounts,
+    modeCounts,
     gamesToday: dailyGames[dailyGames.length - 1]?.value ?? 0,
     newUsersToday: dailyUsers[dailyUsers.length - 1]?.value ?? 0,
-    guestGamesCount: sessions.filter((s) => s.user_id === null).length,
+    newUsers7d,
+    newUsers30d,
+    activeUsers7d: active7d.size,
+    activeUsers30d: active30d.size,
+    guestGamesCount,
     guestGamesToday:
       countByDay(sessions.filter((s) => s.user_id === null).map((s) => s.played_at)).pop()?.value ??
       0,
+    registeredGamesCount: sessions.length - guestGamesCount,
+    distinctGuests: guestIds.size,
+    finishedCount,
+    playingCount,
   };
 }
 
@@ -295,15 +419,11 @@ export async function getPlayersData(): Promise<PlayerRow[]> {
   const [profiles, authUsers, sessionsRes] = await Promise.all([
     fetchProfiles(),
     fetchAuthUsers(),
-    (async () => {
-      const admin = getAdminClient();
-      const { data, error } = await admin
-        .from("game_sessions")
-        .select("user_id, score, correct_count");
-      if (error)
-        throw new Error(`Không đọc được bảng game_sessions: ${describePostgrestError(error)}`);
-      return (data ?? []) as Pick<GameSession, "user_id" | "score" | "correct_count">[];
-    })(),
+    // Phân trang 1000/trang — select thường bị cắt cụt âm thầm ở 1000 phiên.
+    fetchAllRows<Pick<GameSession, "user_id" | "score" | "correct_count">>(
+      "game_sessions",
+      "user_id, score, correct_count",
+    ),
   ]);
 
   const stats = new Map<string, { games: number; best: number; correct: number }>();

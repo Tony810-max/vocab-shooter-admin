@@ -21,7 +21,7 @@ import { ADMIN_STALE_TIME } from "@/components/QueryProvider";
 export const adminQueryKey = ["admin"] as const;
 /** Danh sách người chơi (không phân trang: toàn bộ profiles + thống kê). */
 export const playersQueryKey = ["admin", "players"] as const;
-/** Bảng điều khiển (thống kê + biểu đồ + top 10 + 20 phiên gần nhất). */
+/** Bảng điều khiển (thống kê + biểu đồ + top 10 + 10 phiên gần nhất). */
 export const dashboardQueryKey = ["admin", "dashboard"] as const;
 /** Một trang phiên chơi (?page=N): mỗi trang là một key riêng. */
 export const sessionsQueryKey = (page: number) => ["admin", "sessions", page] as const;

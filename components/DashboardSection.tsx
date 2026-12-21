@@ -70,13 +70,55 @@ export default function DashboardSection() {
               <b>{data.avgAccuracy}%</b>
               <span className="stat-sub">mọi phiên chơi</span>
             </div>
-            <div className="stat-card">
-              <span className="stat-icon" aria-hidden="true">
-                👤
-              </span>
-              <span className="stat-label">Phiên khách</span>
-              <b>{data.guestGamesCount}</b>
-              <span className="stat-sub">+{data.guestGamesToday} hôm nay</span>
+          </section>
+
+          <section aria-label="Thống kê người dùng">
+            <h2 className="section-title">Thống kê người dùng</h2>
+            <div className="stat-grid stat-grid-tight">
+              <div className="stat-card">
+                <span className="stat-icon" aria-hidden="true">
+                  ✨
+                </span>
+                <span className="stat-label">Tài khoản mới — 7 ngày qua</span>
+                <b>{data.newUsers7d}</b>
+                <span className="stat-sub">
+                  +{data.newUsersToday} hôm nay · {data.newUsers30d} trong 30 ngày
+                </span>
+              </div>
+              <div className="stat-card">
+                <span className="stat-icon" aria-hidden="true">
+                  🔥
+                </span>
+                <span className="stat-label">Người chơi hoạt động — 7 ngày qua</span>
+                <b>{data.activeUsers7d}</b>
+                <span className="stat-sub">
+                  {data.activeUsers30d} người trong 30 ngày · tổng {data.usersCount} tài khoản
+                </span>
+              </div>
+              <div className="stat-card">
+                <span className="stat-icon" aria-hidden="true">
+                  👤
+                </span>
+                <span className="stat-label">Khách đã chơi (chưa đăng nhập)</span>
+                <b>{data.distinctGuests}</b>
+                <span className="stat-sub">
+                  {data.guestGamesCount} phiên khách · +{data.guestGamesToday} hôm nay
+                </span>
+              </div>
+              <div className="stat-card">
+                <span className="stat-icon" aria-hidden="true">
+                  🏁
+                </span>
+                <span className="stat-label">Tỉ lệ ván chơi xong</span>
+                <b>
+                  {data.gamesCount === 0
+                    ? "—"
+                    : `${Math.round((data.finishedCount / data.gamesCount) * 100)}%`}
+                </b>
+                <span className="stat-sub">
+                  {data.finishedCount} đã xong · {data.playingCount} đang chơi/chưa xong
+                </span>
+              </div>
             </div>
           </section>
 
@@ -139,8 +181,76 @@ export default function DashboardSection() {
             </section>
           </div>
 
+          <div className="chart-grid">
+            <section className="chart-card" aria-label="Phiên chơi theo chế độ">
+              <h2>Phiên chơi theo chế độ</h2>
+              {data.gamesCount === 0 ? (
+                <p className="empty-note">Chưa có phiên chơi nào được lưu.</p>
+              ) : (
+                <HorizontalBars
+                  items={data.modeCounts.map((m) => ({
+                    label: modeLabel(m.mode),
+                    value: m.games,
+                    sub:
+                      data.gamesCount > 0
+                        ? `${Math.round((m.games / data.gamesCount) * 100)}%`
+                        : undefined,
+                  }))}
+                  color="#6c5ce7"
+                  unit="phiên"
+                />
+              )}
+            </section>
+            <section
+              className="chart-card"
+              aria-label="Khách, người đã đăng ký và trạng thái phiên"
+            >
+              <h2>Khách và trạng thái phiên</h2>
+              {data.gamesCount === 0 ? (
+                <p className="empty-note">Chưa có phiên chơi nào được lưu.</p>
+              ) : (
+                <>
+                  <h3 className="chart-subhead">Ai đang chơi?</h3>
+                  <HorizontalBars
+                    items={[
+                      {
+                        label: "Đã đăng ký",
+                        value: data.registeredGamesCount,
+                        sub: `${Math.round((data.registeredGamesCount / data.gamesCount) * 100)}%`,
+                      },
+                      {
+                        label: "Khách",
+                        value: data.guestGamesCount,
+                        sub: `${Math.round((data.guestGamesCount / data.gamesCount) * 100)}%`,
+                      },
+                    ]}
+                    color="#0a4a7a"
+                    unit="phiên"
+                  />
+                  <h3 className="chart-subhead">Phiên đã kết thúc chưa?</h3>
+                  <HorizontalBars
+                    items={[
+                      {
+                        label: "Đã xong",
+                        value: data.finishedCount,
+                        sub: `${Math.round((data.finishedCount / data.gamesCount) * 100)}%`,
+                      },
+                      {
+                        label: "Đang chơi",
+                        value: data.playingCount,
+                        sub: `${Math.round((data.playingCount / data.gamesCount) * 100)}%`,
+                      },
+                    ]}
+                    color="#1dd1a1"
+                    unit="phiên"
+                  />
+                </>
+              )}
+            </section>
+          </div>
+
           <section className="admin-section">
-            <h2>20 phiên chơi gần nhất</h2>
+            <h2>10 phiên chơi gần nhất</h2>
             {data.recent.length === 0 ? (
               <p className="empty-note">Chưa có phiên chơi nào được lưu.</p>
             ) : (
@@ -177,8 +287,8 @@ export default function DashboardSection() {
                 </table>
               </div>
             )}
-            <p>
-              <Link href="/admin/phien-choi">Xem tất cả phiên chơi</Link>
+            <p className="card-link">
+              <Link href="/admin/phien-choi">Xem thêm — tất cả {data.gamesCount} phiên chơi →</Link>
             </p>
           </section>
         </>
