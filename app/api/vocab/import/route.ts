@@ -42,34 +42,9 @@ export async function POST(request: NextRequest) {
   }
   if (rawList.length > MAX_WORDS) {
     return NextResponse.json(
-      { ok: false, error: `File có ${rawList.length} từ, tối đa ${MAX_WORDS} từ mỗi lần nhập.` },
+      { ok: false, error: `File có ${rawList.length} từ, tối đa ${MAX_WORDS} từ mỗi đợt gửi.` },
       { status: 400 },
     );
-  }
-
-  // Từ đã có trong bảng (để phân biệt thêm mới / cập nhật).
-  // PostgREST mặc định chỉ trả tối đa 1000 hàng nên phải phân trang,
-  // nếu không bảng trên 1000 từ sẽ đếm sai thêm mới / cập nhật.
-  let existing = new Set<string>();
-  try {
-    const admin = getAdminClient();
-    const words = new Set<string>();
-    let from = 0;
-    for (;;) {
-      const { data, error } = await admin
-        .from("vocabulary")
-        .select("word")
-        .range(from, from + 999);
-      if (error) throw new Error(error.message);
-      const rows = (data ?? []) as { word: string }[];
-      for (const r of rows) words.add(r.word.toLowerCase());
-      if (rows.length < 1000) break;
-      from += 1000;
-    }
-    existing = words;
-  } catch (e) {
-    const message = e instanceof Error ? e.message : "Không đọc được bảng vocabulary.";
-    return NextResponse.json({ ok: false, error: message }, { status: 500 });
   }
 
   const valid: Record<string, unknown>[] = [];
@@ -91,6 +66,26 @@ export async function POST(request: NextRequest) {
     valid.push({ ...checked.value, source: "admin" });
   }
 
+  // Từ đã có trong bảng (để phân biệt thêm mới / cập nhật): chỉ tra đúng
+  // các từ của đợt này. Trước đây quét toàn bộ bảng mỗi request — nhập
+  // file 50.000 từ theo 50 đợt thì quét 50 lần bảng ngày càng lớn.
+  const existing = new Set<string>();
+  try {
+    const admin = getAdminClient();
+    const words = valid.map((r) => String(r.word));
+    for (let i = 0; i < words.length; i += CHUNK) {
+      const { data, error } = await admin
+        .from("vocabulary")
+        .select("word")
+        .in("word", words.slice(i, i + CHUNK));
+      if (error) throw new Error(error.message);
+      for (const r of (data ?? []) as { word: string }[]) existing.add(r.word);
+    }
+  } catch (e) {
+    const message = e instanceof Error ? e.message : "Không đọc được bảng vocabulary.";
+    return NextResponse.json({ ok: false, error: message }, { status: 500 });
+  }
+
   let added = 0;
   let updated = 0;
   try {
@@ -100,7 +95,7 @@ export async function POST(request: NextRequest) {
       const { error } = await admin.from("vocabulary").upsert(chunk, { onConflict: "word" });
       if (error) throw new Error(error.message);
       for (const row of chunk) {
-        if (existing.has(String(row.word).toLowerCase())) updated += 1;
+        if (existing.has(String(row.word))) updated += 1;
         else added += 1;
       }
     }

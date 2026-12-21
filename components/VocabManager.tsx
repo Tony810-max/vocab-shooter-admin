@@ -9,6 +9,7 @@ import { useToast } from "@/components/ToastProvider";
 import VocabFormModal from "@/components/VocabFormModal";
 import { invalidateAdminQueries, useAdminVocabQuery, vocabQueryKeyBase } from "@/lib/admin-queries";
 import { TOPIC_LABELS_VI, VOCAB_LEVELS, VOCAB_TOPICS, type VocabRow } from "@/lib/vocab-admin";
+import { decodeFileBytes, IMPORT_CHUNK_SIZE, parseVocabFileText } from "@/lib/vocab-import-parse";
 import { formatDate } from "@/lib/format";
 
 /** Giữ lại giá trị trước đó cho tới khi ngừng gõ 300ms — tránh gọi API
@@ -36,6 +37,7 @@ export default function VocabManager() {
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [busyAction, setBusyAction] = useState(false);
   const [exporting, setExporting] = useState(false);
+  const [importLabel, setImportLabel] = useState("");
   const fileRef = useRef<HTMLInputElement>(null);
 
   // Tìm kiếm gõ xong 300ms mới đổi query key (tránh gọi API từng ký tự).
@@ -123,45 +125,122 @@ export default function VocabManager() {
   }
 
   async function handleImportFile(file: File) {
+    // Không kiểm tra đuôi file/MIME: Windows hay báo .json là text/plain
+    // hoặc rỗng. Chỉ xét nội dung — đọc được và đúng định dạng là nhận.
     setBusyAction(true);
     try {
-      const text = await file.text();
-      let parsed: unknown;
+      let text: string;
       try {
-        parsed = JSON.parse(text) as unknown;
+        text = decodeFileBytes(await file.arrayBuffer());
       } catch {
-        toast("error", "File không phải JSON hợp lệ.");
+        toast("error", `Không đọc được nội dung file "${file.name}". Hãy thử chọn lại file.`);
         return;
       }
-      const res = await fetch("/api/vocab/import", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(parsed),
-      });
-      const data = (await res.json()) as {
-        ok: boolean;
-        added?: number;
-        updated?: number;
-        skipped?: number;
-        errors?: string[];
-        error?: string;
-      };
-      if (!data.ok) {
-        toast("error", data.error ?? "Không nhập được file JSON.");
+      const parsedFile = parseVocabFileText(text);
+      if (!parsedFile.ok) {
+        toast("error", parsedFile.error);
         return;
+      }
+      if (parsedFile.note) toast("info", parsedFile.note);
+
+      // Gửi theo đợt 1000 từ: file lớn (50.000 từ / 30 MB) gửi một lần
+      // vượt giới hạn dung lượng body của máy chủ (~4,5 MB), máy chủ trả
+      // trang lỗi HTML và client không đọc được kết quả (trước đây hiện
+      // thông báo sai là "hãy chọn file JSON" dù file hoàn toàn hợp lệ).
+      const words = parsedFile.words;
+      const chunks: unknown[][] = [];
+      for (let i = 0; i < words.length; i += IMPORT_CHUNK_SIZE) {
+        chunks.push(words.slice(i, i + IMPORT_CHUNK_SIZE));
       }
       toast(
-        "success",
-        `Đã nhập xong: ${data.added ?? 0} từ mới, ${data.updated ?? 0} từ cập nhật, ${data.skipped ?? 0} từ bỏ qua.`,
+        "info",
+        `Tìm thấy ${words.length.toLocaleString("vi-VN")} từ trong file — sẽ nhập theo ${chunks.length} đợt.`,
       );
-      if (data.errors && data.errors.length > 0) {
-        toast("error", data.errors[0]);
+      let added = 0;
+      let updated = 0;
+      let skipped = 0;
+      let doneRows = 0;
+      const firstErrors: string[] = [];
+      const failedBatches: string[] = [];
+      for (let c = 0; c < chunks.length; c++) {
+        setImportLabel(
+          chunks.length > 1
+            ? `Đang nhập… đợt ${c + 1}/${chunks.length} (${doneRows.toLocaleString("vi-VN")}/${words.length.toLocaleString("vi-VN")} từ)`
+            : "Đang nhập…",
+        );
+        let res: Response;
+        try {
+          res = await fetch("/api/vocab/import", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(chunks[c]),
+          });
+        } catch {
+          // Một đợt lỗi không huỷ các đợt còn lại: ghi nhận rồi chạy tiếp,
+          // tổng kết cuối cùng nêu rõ đợt nào hỏng để nhập lại bổ sung.
+          failedBatches.push(`đợt ${c + 1} (mất kết nối)`);
+          continue;
+        }
+        // Đọc text rồi tự parse: phản hồi lỗi của hạ tầng (413/500/504)
+        // là HTML, gọi res.json() sẽ ném lỗi và che mất nguyên nhân thật.
+        const raw = await res.text().catch(() => "");
+        type ImportResponse = {
+          ok: boolean;
+          added?: number;
+          updated?: number;
+          skipped?: number;
+          errors?: string[];
+          error?: string;
+        };
+        let data: ImportResponse | null = null;
+        try {
+          data = JSON.parse(raw) as ImportResponse;
+        } catch {
+          data = null;
+        }
+        if (!data || !data.ok) {
+          const reason =
+            data?.error ??
+            (res.status === 401
+              ? "phiên đăng nhập đã hết hạn"
+              : res.status === 403
+                ? "tài khoản không có quyền quản trị"
+                : res.status === 413
+                  ? "máy chủ từ chối vì dữ liệu quá lớn"
+                  : res.status >= 500
+                    ? `máy chủ gặp lỗi (mã ${res.status})`
+                    : `máy chủ từ chối yêu cầu (mã ${res.status})`);
+          failedBatches.push(`đợt ${c + 1} (${reason})`);
+          // Lỗi quyền đăng nhập thì mọi đợt sau cũng hỏng: dừng sớm.
+          if (res.status === 401 || res.status === 403) break;
+          continue;
+        }
+        added += data.added ?? 0;
+        updated += data.updated ?? 0;
+        skipped += data.skipped ?? 0;
+        doneRows += chunks[c].length;
+        for (const e of data.errors ?? []) {
+          if (firstErrors.length < 3) firstErrors.push(e);
+        }
+      }
+      if (failedBatches.length === 0) {
+        toast(
+          "success",
+          `Đã nhập xong ${words.length.toLocaleString("vi-VN")} từ: ${added.toLocaleString("vi-VN")} từ mới, ${updated.toLocaleString("vi-VN")} từ cập nhật, ${skipped.toLocaleString("vi-VN")} từ bỏ qua.`,
+        );
+      } else {
+        toast(
+          "error",
+          `Nhập chưa trọn: ${added.toLocaleString("vi-VN")} từ mới, ${updated.toLocaleString("vi-VN")} cập nhật, ${skipped.toLocaleString("vi-VN")} bỏ qua. Hỏng ở ${failedBatches.join(", ")}. Hãy nhập lại cùng file để bổ sung phần thiếu (từ đã có sẽ cập nhật, không tạo trùng).`,
+        );
+      }
+      if (firstErrors.length > 0) {
+        toast("error", firstErrors[0]);
       }
       refresh();
-    } catch {
-      toast("error", "Không đọc được file. Hãy chọn file JSON.");
     } finally {
       setBusyAction(false);
+      setImportLabel("");
       if (fileRef.current) fileRef.current.value = "";
     }
   }
@@ -235,7 +314,7 @@ export default function VocabManager() {
           onClick={() => fileRef.current?.click()}
           disabled={busyAction}
         >
-          ⬆ Tải lên JSON
+          {importLabel ? `⬆ ${importLabel}` : "⬆ Tải lên JSON"}
         </button>
         <button
           type="button"
@@ -251,7 +330,7 @@ export default function VocabManager() {
         <input
           ref={fileRef}
           type="file"
-          accept=".json,application/json"
+          accept=".json,.JSON,.jsonl,.txt,application/json,text/plain"
           hidden
           onChange={(e) => {
             const file = e.target.files?.[0];
