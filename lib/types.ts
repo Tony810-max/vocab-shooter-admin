@@ -38,6 +38,8 @@ export interface PlayerRow {
   totalCorrect: number;
   /** Lần chơi gần nhất (played_at mới nhất); null = chưa chơi ván nào. */
   lastPlayedAt: string | null;
+  /** Bị ban tới thời điểm này (Supabase Auth); null = không bị ban. */
+  bannedUntil: string | null;
 }
 
 /** Một phiên chơi kèm tên người chơi (trang Phiên chơi / Bảng điều khiển). */

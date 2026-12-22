@@ -4,6 +4,7 @@
 import { useMemo, useState } from "react";
 import { useToast } from "@/components/ToastProvider";
 import { formatDate, formatDateTime } from "@/lib/format";
+import PlayerActions from "@/components/PlayerActions";
 import type { PlayerRow } from "@/lib/types";
 
 export default function PlayersTable({ players }: { players: PlayerRow[] }) {
@@ -79,6 +80,8 @@ export default function PlayersTable({ players }: { players: PlayerRow[] }) {
                   </button>
                 </th>
                 <th>Tham gia</th>
+                <th>Trạng thái</th>
+                <th>Quản trị</th>
               </tr>
             </thead>
             <tbody>
@@ -106,6 +109,21 @@ export default function PlayersTable({ players }: { players: PlayerRow[] }) {
                   <td>{p.totalCorrect}</td>
                   <td>{p.lastPlayedAt ? formatDateTime(p.lastPlayedAt) : "Chưa chơi"}</td>
                   <td>{formatDate(p.createdAt)}</td>
+                  <td>
+                    {p.bannedUntil && +new Date(p.bannedUntil) > Date.now() ? (
+                      <span style={{ color: "#b91c1c", fontWeight: 700 }}>
+                        🚫 Đang bị ban
+                        {+new Date(p.bannedUntil) > Date.now() + 365 * 24 * 3600 * 1000
+                          ? " (vĩnh viễn)"
+                          : ` tới ${formatDateTime(p.bannedUntil)}`}
+                      </span>
+                    ) : (
+                      "Bình thường"
+                    )}
+                  </td>
+                  <td>
+                    <PlayerActions player={p} />
+                  </td>
                 </tr>
               ))}
             </tbody>

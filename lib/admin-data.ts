@@ -99,15 +99,21 @@ async function fetchProfiles(): Promise<Map<string, Profile>> {
   return map;
 }
 
-async function fetchAuthUsers(): Promise<Map<string, { email: string; createdAt: string }>> {
+async function fetchAuthUsers(): Promise<
+  Map<string, { email: string; createdAt: string; bannedUntil: string | null }>
+> {
   const admin = getAdminClient();
-  const map = new Map<string, { email: string; createdAt: string }>();
+  const map = new Map<string, { email: string; createdAt: string; bannedUntil: string | null }>();
   // listUsers cũng phân trang (tối đa 1000/trang) — lặp tới trang cuối.
   for (let page = 1; ; page++) {
     const { data, error } = await admin.auth.admin.listUsers({ page, perPage: 1000 });
     if (error) throw new Error(`Không đọc được danh sách tài khoản: ${error.message}`);
     for (const u of data.users) {
-      map.set(u.id, { email: u.email ?? "", createdAt: u.created_at });
+      map.set(u.id, {
+        email: u.email ?? "",
+        createdAt: u.created_at,
+        bannedUntil: u.banned_until ?? null,
+      });
     }
     if (data.users.length < 1000) break;
   }
@@ -555,6 +561,7 @@ export async function getPlayersData(): Promise<PlayerRow[]> {
       bestScore: s.best,
       totalCorrect: s.correct,
       lastPlayedAt: s.lastPlayedAt,
+      bannedUntil: authUser?.bannedUntil ?? null,
     };
   });
 
