@@ -7,6 +7,7 @@
 import Link from "next/link";
 import AdminError from "@/components/AdminError";
 import RefreshButton from "@/components/RefreshButton";
+import DeviceCell from "@/components/DeviceCell";
 import { formatDateTime, modeLabel, sessionStatusLabel } from "@/lib/format";
 import { adminQueryErrorTitle, useSessionsQuery } from "@/lib/admin-queries";
 import clsx from "clsx";
@@ -51,6 +52,7 @@ export default function SessionsSection({ page }: { page: number }) {
                     <th>Chính xác</th>
                     <th>Từ đúng</th>
                     <th>Từ bị lỡ</th>
+                    <th>Thiết bị</th>
                     <th>Trạng thái</th>
                     <th>Thời gian</th>
                   </tr>
@@ -68,6 +70,9 @@ export default function SessionsSection({ page }: { page: number }) {
                       <td>{s.accuracy}%</td>
                       <td>{s.correctCount}</td>
                       <td>{s.missedCount}</td>
+                      <td>
+                        <DeviceCell device={s.device} context={s.playerName} />
+                      </td>
                       <td>{sessionStatusLabel(s.status)}</td>
                       <td>{formatDateTime(s.playedAt)}</td>
                     </tr>

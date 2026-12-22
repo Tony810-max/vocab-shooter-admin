@@ -5,6 +5,7 @@ import { useMemo, useState } from "react";
 import { useToast } from "@/components/ToastProvider";
 import { formatDate, formatDateTime } from "@/lib/format";
 import PlayerActions from "@/components/PlayerActions";
+import DeviceCell from "@/components/DeviceCell";
 import type { PlayerRow } from "@/lib/types";
 
 export default function PlayersTable({ players }: { players: PlayerRow[] }) {
@@ -79,6 +80,7 @@ export default function PlayersTable({ players }: { players: PlayerRow[] }) {
                     {lastPlayedSort === "desc" ? " ↓" : lastPlayedSort === "asc" ? " ↑" : ""}
                   </button>
                 </th>
+                <th>Thiết bị gần nhất</th>
                 <th>Tham gia</th>
                 <th>Trạng thái</th>
                 <th>Quản trị</th>
@@ -108,6 +110,9 @@ export default function PlayersTable({ players }: { players: PlayerRow[] }) {
                   <td>{p.bestScore}</td>
                   <td>{p.totalCorrect}</td>
                   <td>{p.lastPlayedAt ? formatDateTime(p.lastPlayedAt) : "Chưa chơi"}</td>
+                  <td>
+                    <DeviceCell device={p.lastDevice} context={p.displayName} />
+                  </td>
                   <td>{formatDate(p.createdAt)}</td>
                   <td>
                     {p.bannedUntil && +new Date(p.bannedUntil) > Date.now() ? (

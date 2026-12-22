@@ -75,15 +75,29 @@ export function adminErrorMessage(error: unknown): { title: string; message: str
  * khi bảng lớn hơn 1000 hàng và mọi thống kê tổng hợp đều sai. Hàm này lặp
  * range() cho tới khi trang cuối trả về ít hơn 1000 hàng.
  */
-async function fetchAllRows<T>(table: string, columns: string): Promise<T[]> {
+async function fetchAllRows<T>(
+  table: string,
+  columns: string,
+  fallbackColumns?: string,
+): Promise<T[]> {
   const admin = getAdminClient();
   const PAGE = 1000;
   const rows: T[] = [];
   for (let from = 0; ; from += PAGE) {
-    const { data, error } = await admin
+    let { data, error } = await admin
       .from(table)
       .select(columns)
       .range(from, from + PAGE - 1);
+    if (error && fallbackColumns && from === 0) {
+      // Cột mới chưa có (migration chưa chạy): đọc lại không kèm cột đó
+      // thay vì làm hỏng cả trang — vd cột device của migration 012.
+      columns = fallbackColumns;
+      fallbackColumns = undefined;
+      ({ data, error } = await admin
+        .from(table)
+        .select(columns)
+        .range(from, from + PAGE - 1));
+    }
     if (error) throw new Error(`Không đọc được bảng ${table}: ${describePostgrestError(error)}`);
     const page = (data ?? []) as T[];
     rows.push(...page);
@@ -134,6 +148,7 @@ export function toSessionRow(s: GameSession, profiles: Map<string, Profile>): Se
     correctCount: s.correct_count,
     missedCount: s.missed_count,
     playedAt: s.played_at,
+    device: s.device ?? null,
   };
   // Khách (migration 008): không có tài khoản nên không có tên — hiện
   // "Khách" + 8 ký tự đầu của guest_id để phân biệt các khách với nhau.
@@ -255,6 +270,15 @@ export interface DashboardData {
   weekdayCounts: WeekdayCount[];
   /** Tổng lượt trả lời sai (missed_count) mọi phiên. */
   totalMissed: number;
+  /** Phiên theo thiết bị (donut Mobile/Desktop); unknown = phiên cũ chưa có dữ liệu. */
+  deviceStats: {
+    mobile: number;
+    desktop: number;
+    unknown: number;
+    /** Số người/khách phân biệt từng chơi bằng mỗi loại máy. */
+    mobilePlayers: number;
+    desktopPlayers: number;
+  };
 }
 
 /** Khung 14 ngày gần nhất (giờ VN, múi giờ châu Á/Hồ Chí Minh không có DST
@@ -333,6 +357,7 @@ export async function getDashboardData(): Promise<DashboardData> {
   // 1000 hàng và thống kê (tổng từ đúng, top, biểu đồ) sẽ sai âm thầm.
   const sessions = await fetchAllRows<GameSession>(
     "game_sessions",
+    "id, user_id, guest_id, mode, status, score, level, wpm, accuracy, correct_count, missed_count, played_at, device",
     "id, user_id, guest_id, mode, status, score, level, wpm, accuracy, correct_count, missed_count, played_at",
   );
 
@@ -478,6 +503,26 @@ export async function getDashboardData(): Promise<DashboardData> {
   }));
   const totalMissed = sessions.reduce((sum, s) => sum + (s.missed_count ?? 0), 0);
 
+  // Thiết bị: phiên Mobile (gồm máy tính bảng) / Desktop cho donut;
+  // phiên cũ chưa có device đếm riêng là unknown, không trộn vào tỉ lệ.
+  const deviceStats = { mobile: 0, desktop: 0, unknown: 0, mobilePlayers: 0, desktopPlayers: 0 };
+  const mobilePlayerIds = new Set<string>();
+  const desktopPlayerIds = new Set<string>();
+  for (const s of sessions) {
+    const playerKey = s.user_id ?? (s.guest_id ? `guest:${s.guest_id}` : null);
+    if (s.device?.type === "mobile") {
+      deviceStats.mobile += 1;
+      if (playerKey) mobilePlayerIds.add(playerKey);
+    } else if (s.device?.type === "desktop") {
+      deviceStats.desktop += 1;
+      if (playerKey) desktopPlayerIds.add(playerKey);
+    } else {
+      deviceStats.unknown += 1;
+    }
+  }
+  deviceStats.mobilePlayers = mobilePlayerIds.size;
+  deviceStats.desktopPlayers = desktopPlayerIds.size;
+
   return {
     usersCount: usersCount ?? 0,
     gamesCount: gamesCount ?? 0,
@@ -507,6 +552,7 @@ export async function getDashboardData(): Promise<DashboardData> {
     dailyAccuracy,
     weekdayCounts,
     totalMissed,
+    deviceStats,
   };
 }
 
@@ -519,20 +565,33 @@ export async function getPlayersData(): Promise<PlayerRow[]> {
     fetchProfiles(),
     fetchAuthUsers(),
     // Phân trang 1000/trang — select thường bị cắt cụt âm thầm ở 1000 phiên.
-    fetchAllRows<Pick<GameSession, "user_id" | "score" | "correct_count" | "played_at">>(
+    fetchAllRows<Pick<GameSession, "user_id" | "score" | "correct_count" | "played_at" | "device">>(
       "game_sessions",
+      "user_id, score, correct_count, played_at, device",
       "user_id, score, correct_count, played_at",
     ),
   ]);
 
   const stats = new Map<
     string,
-    { games: number; best: number; correct: number; lastPlayedAt: string | null }
+    {
+      games: number;
+      best: number;
+      correct: number;
+      lastPlayedAt: string | null;
+      lastDevice: GameSession["device"];
+    }
   >();
   for (const s of sessionsRes) {
     // Hàng khách không có tài khoản — không tính vào thống kê người chơi.
     if (s.user_id === null) continue;
-    const cur = stats.get(s.user_id) ?? { games: 0, best: 0, correct: 0, lastPlayedAt: null };
+    const cur = stats.get(s.user_id) ?? {
+      games: 0,
+      best: 0,
+      correct: 0,
+      lastPlayedAt: null,
+      lastDevice: null,
+    };
     cur.games += 1;
     cur.best = Math.max(cur.best, s.score ?? 0);
     cur.correct += s.correct_count ?? 0;
@@ -541,6 +600,7 @@ export async function getPlayersData(): Promise<PlayerRow[]> {
       (cur.lastPlayedAt === null || +new Date(s.played_at) > +new Date(cur.lastPlayedAt))
     ) {
       cur.lastPlayedAt = s.played_at;
+      if (s.device) cur.lastDevice = s.device;
     }
     stats.set(s.user_id, cur);
   }
@@ -549,7 +609,13 @@ export async function getPlayersData(): Promise<PlayerRow[]> {
   const rows: PlayerRow[] = [...ids].map((id) => {
     const profile = profiles.get(id);
     const authUser = authUsers.get(id);
-    const s = stats.get(id) ?? { games: 0, best: 0, correct: 0, lastPlayedAt: null };
+    const s = stats.get(id) ?? {
+      games: 0,
+      best: 0,
+      correct: 0,
+      lastPlayedAt: null,
+      lastDevice: null,
+    };
     const email = authUser?.email ?? "";
     return {
       id,
@@ -562,6 +628,7 @@ export async function getPlayersData(): Promise<PlayerRow[]> {
       totalCorrect: s.correct,
       lastPlayedAt: s.lastPlayedAt,
       bannedUntil: authUser?.bannedUntil ?? null,
+      lastDevice: s.lastDevice ?? null,
     };
   });
 
@@ -584,16 +651,25 @@ export interface SessionsPageData {
 export async function getSessionsPage(page: number, pageSize = 20): Promise<SessionsPageData> {
   const admin = getAdminClient();
   const from = (page - 1) * pageSize;
-  const { data, error, count } = await admin
+  const columns =
+    "id, user_id, guest_id, topic, mode, status, finished_at, score, level, wpm, accuracy, correct_count, missed_count, played_at";
+  let {
+    data,
+    error,
+    count,
+  }: { data: unknown; error: { message: string } | null; count: number | null } = await admin
     .from("game_sessions")
-    .select(
-      "id, user_id, guest_id, topic, mode, status, finished_at, score, level, wpm, accuracy, correct_count, missed_count, played_at",
-      {
-        count: "exact",
-      },
-    )
+    .select(`${columns}, device`, { count: "exact" })
     .order("played_at", { ascending: false })
     .range(from, from + pageSize - 1);
+  if (error) {
+    // Cột device chưa có (migration 012 chưa chạy): đọc lại không kèm.
+    ({ data, error, count } = await admin
+      .from("game_sessions")
+      .select(columns, { count: "exact" })
+      .order("played_at", { ascending: false })
+      .range(from, from + pageSize - 1));
+  }
   if (error) throw new Error(`Không đọc được bảng game_sessions: ${describePostgrestError(error)}`);
   const profiles = await fetchProfiles();
   const rows = ((data ?? []) as GameSession[]).map((s) => toSessionRow(s, profiles));

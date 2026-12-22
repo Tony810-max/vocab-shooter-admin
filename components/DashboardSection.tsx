@@ -11,6 +11,7 @@ import HorizontalBars from "@/components/HorizontalBars";
 import LineChart from "@/components/LineChart";
 import StackedBarChart from "@/components/StackedBarChart";
 import RefreshButton from "@/components/RefreshButton";
+import DeviceCell from "@/components/DeviceCell";
 import { formatDateTime, modeLabel, sessionStatusLabel } from "@/lib/format";
 import { adminQueryErrorTitle, useDashboardQuery } from "@/lib/admin-queries";
 
@@ -334,6 +335,39 @@ export default function DashboardSection() {
             </section>
           </div>
 
+          <div className="chart-grid">
+            <section className="chart-card" aria-label="Phiên chơi theo thiết bị">
+              <h2>Thiết bị chơi — Mobile / Desktop</h2>
+              {data.deviceStats.mobile + data.deviceStats.desktop === 0 ? (
+                <p className="empty-note">
+                  Chưa có dữ liệu thiết bị. Số liệu bắt đầu có từ các phiên chơi mới
+                  {data.deviceStats.unknown > 0
+                    ? ` (${data.deviceStats.unknown} phiên cũ chưa ghi thiết bị)`
+                    : ""}
+                  .
+                </p>
+              ) : (
+                <>
+                  <DonutChart
+                    slices={[
+                      { label: "📱 Mobile", value: data.deviceStats.mobile, color: "#ff6b57" },
+                      { label: "💻 Desktop", value: data.deviceStats.desktop, color: "#0a4a7a" },
+                    ]}
+                    centerLabel="phiên có dữ liệu"
+                    unit="phiên"
+                  />
+                  <p className="card-link">
+                    {data.deviceStats.mobilePlayers} người/khách chơi bằng Mobile ·{" "}
+                    {data.deviceStats.desktopPlayers} bằng Desktop
+                    {data.deviceStats.unknown > 0
+                      ? ` · ${data.deviceStats.unknown} phiên cũ chưa ghi thiết bị`
+                      : ""}
+                  </p>
+                </>
+              )}
+            </section>
+          </div>
+
           <section className="admin-section">
             <h2>10 phiên chơi gần nhất</h2>
             {data.recent.length === 0 ? (
@@ -349,6 +383,7 @@ export default function DashboardSection() {
                       <th>Level</th>
                       <th>WPM</th>
                       <th>Chính xác</th>
+                      <th>Thiết bị</th>
                       <th>Trạng thái</th>
                       <th>Thời gian</th>
                     </tr>
@@ -364,6 +399,9 @@ export default function DashboardSection() {
                         <td>{s.level}</td>
                         <td>{s.wpm}</td>
                         <td>{s.accuracy}%</td>
+                        <td>
+                          <DeviceCell device={s.device} context={s.playerName} />
+                        </td>
                         <td>{sessionStatusLabel(s.status)}</td>
                         <td>{formatDateTime(s.playedAt)}</td>
                       </tr>

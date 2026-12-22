@@ -992,3 +992,56 @@ a {
     transform: translate(-50%, 0);
   }
 }
+
+/* ---------- Thiết bị: ô icon + popup chi tiết ---------- */
+.device-cell-btn {
+  border: 1px solid #e2e8f0;
+  background: #f8fafc;
+  border-radius: 999px;
+  padding: 4px 10px;
+  cursor: pointer;
+  font-size: 0.9rem;
+  white-space: nowrap;
+}
+.device-cell-btn:hover {
+  background: #eef6fb;
+  border-color: #0a4a7a;
+}
+.device-modal {
+  max-width: 480px;
+}
+.device-detail {
+  display: grid;
+  gap: 8px;
+  margin-top: 12px;
+}
+.device-detail-row {
+  display: grid;
+  grid-template-columns: 130px 1fr;
+  gap: 10px;
+  align-items: baseline;
+}
+.device-detail-label {
+  color: #64748b;
+  font-size: 0.88rem;
+  font-weight: 600;
+}
+.device-detail-value {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.device-ua-label {
+  margin: 16px 0 6px;
+  color: #64748b;
+  font-size: 0.88rem;
+  font-weight: 600;
+}
+.device-ua {
+  display: block;
+  background: #f1f5f9;
+  border-radius: 10px;
+  padding: 10px 12px;
+  font-size: 0.78rem;
+  overflow-wrap: anywhere;
+  user-select: all;
+}
