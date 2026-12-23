@@ -4,7 +4,7 @@
 // Bộ lọc + trang nằm trên query (?mode=quiz&who=guest&page=2).
 import SessionsSection from "@/components/SessionsSection";
 import GuestCleanupCard from "@/components/GuestCleanupCard";
-import { sessionFiltersFromParams } from "@/components/SessionFilterBar";
+import { sessionFiltersFromParams } from "@/lib/session-filters";
 
 export const metadata = {
   title: "Phiên chơi — Vocab Shooter Quản trị",
