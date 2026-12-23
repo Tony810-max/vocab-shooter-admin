@@ -237,6 +237,9 @@ export interface DashboardData {
   topPlayers: { userId: string; name: string; bestScore: number; games: number }[];
   /** 10 phiên chơi gần nhất (bảng điều khiển chỉ hiện 10, xem thêm ở trang Phiên chơi). */
   recent: SessionRow[];
+  /** Toàn bộ phiên, mới nhất trước — tab Phiên chơi lọc phía client
+   *  (chế độ/level/khách/ngày/tên) cho cả bảng lẫn biểu đồ. */
+  sessions: SessionRow[];
   /** Ván chơi mỗi ngày, 14 ngày gần nhất (kết thúc hôm nay, giờ VN). */
   dailyGames: DayCount[];
   /** Người chơi mới mỗi ngày, 14 ngày gần nhất. */
@@ -397,10 +400,10 @@ export async function getDashboardData(): Promise<DashboardData> {
 
   // Bảng điều khiển chỉ hiện 10 phiên gần nhất; danh sách đầy đủ (phân
   // trang) nằm ở trang Phiên chơi qua nút "Xem thêm".
-  const recent = [...sessions]
+  const allSessionRows = [...sessions]
     .sort((a, b) => +new Date(b.played_at) - +new Date(a.played_at))
-    .slice(0, 10)
     .map((s) => toSessionRow(s, profiles));
+  const recent = allSessionRows.slice(0, 10);
 
   // Biểu đồ: ván chơi + người mới theo ngày (14 ngày), ván theo level.
   const dailyGames = countByDay(sessions.map((s) => s.played_at));
@@ -540,6 +543,7 @@ export async function getDashboardData(): Promise<DashboardData> {
     avgAccuracy,
     topPlayers,
     recent,
+    sessions: allSessionRows,
     dailyGames,
     dailyUsers,
     levelCounts,

@@ -1120,3 +1120,41 @@ a {
   /* Chừa chỗ cho nút menu cố định góc trái trên điện thoại. */
   .dash-tabs { top: 56px; }
 }
+
+/* ---------- Bộ lọc tab Phiên chơi (2026-12-23) ---------- */
+.session-filters {
+  position: sticky;
+  top: 66px; /* ngay dưới thanh tab dính */
+  z-index: 14;
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  flex-wrap: wrap;
+  padding: 10px;
+  margin-bottom: 16px;
+  border: 1px solid #e2e8f0;
+  border-radius: 16px;
+  background: rgba(255, 255, 255, 0.94);
+  backdrop-filter: blur(6px);
+  box-shadow: 0 4px 14px rgba(10, 74, 122, 0.08);
+}
+.session-filter-search { flex: 1 1 200px; min-height: 48px; }
+.session-filters .filter-select { min-height: 48px; }
+.session-filter-clear { min-height: 48px; color: #0a4a7a; border-color: #cbd5e1; background: #fff; }
+.session-filter-clear:disabled { opacity: 0.45; cursor: not-allowed; }
+.link-button {
+  background: none;
+  border: none;
+  padding: 0;
+  font: inherit;
+  font-weight: 700;
+  color: #0a4a7a;
+  text-decoration: underline;
+  cursor: pointer;
+}
+@media (max-width: 900px) {
+  /* Thanh tab dính ở top:56px trên mobile, bộ lọc dính ngay dưới nó. */
+  .session-filters { top: 122px; }
+  .session-filter-search { flex-basis: 100%; }
+  .session-filters .filter-select { flex: 1 1 42%; min-width: 0; }
+}
