@@ -1142,6 +1142,12 @@ a {
 .session-filters .filter-select { min-height: 48px; }
 .session-filter-clear { min-height: 48px; color: #0a4a7a; border-color: #cbd5e1; background: #fff; }
 .session-filter-clear:disabled { opacity: 0.45; cursor: not-allowed; }
+/* Trang riêng /admin/phien-choi không có thanh tab: lọc dính sát đỉnh
+   (mobile chừa nút menu cố định góc trái). */
+.session-filters-page { top: 12px; }
+@media (max-width: 900px) {
+  .session-filters-page { top: 64px; }
+}
 .link-button {
   background: none;
   border: none;

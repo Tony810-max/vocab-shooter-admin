@@ -19,9 +19,16 @@ import StackedBarChart from "@/components/StackedBarChart";
 import RefreshButton from "@/components/RefreshButton";
 import DeviceCell from "@/components/DeviceCell";
 import SeasonControl from "@/components/SeasonControl";
+import SessionFilterBar, {
+  EMPTY_SESSION_FILTERS,
+  hasSessionFilters,
+  sessionFilterParams,
+  sessionFiltersFromParams,
+  sessionMatches,
+  type SessionFilters,
+} from "@/components/SessionFilterBar";
 import { formatDateTime, modeLabel, sessionStatusLabel } from "@/lib/format";
 import { adminQueryErrorTitle, useDashboardQuery } from "@/lib/admin-queries";
-import type { SessionRow } from "@/lib/types";
 
 const MEDALS = ["🥇", "🥈", "🥉"];
 
@@ -52,66 +59,22 @@ function tabFromHash(): TabId {
 }
 
 // --- Bộ lọc tab Phiên chơi (2026-12-23) ---
-// Lọc ghi vào hash dạng #phien-choi?mode=quiz&level=2&who=guest&range=7&q=...
-// để tải lại trang / gửi link vẫn giữ nguyên bộ lọc.
-interface SessionFilters {
-  mode: string; // "" = mọi chế độ
-  level: string; // "" = mọi level
-  who: string; // "" | "guest" | "registered"
-  status: string; // "" | "finished" | "playing"
-  device: string; // "" | "mobile" | "desktop"
-  range: string; // "all" | "7" | "14" | "30"
-  q: string; // tìm theo tên người chơi
-}
-const EMPTY_FILTERS: SessionFilters = {
-  mode: "", level: "", who: "", status: "", device: "", range: "all", q: "",
-};
+// Thanh lọc + logic dùng chung với trang riêng /admin/phien-choi
+// (components/SessionFilterBar). Ở đây bộ lọc ghi vào hash dạng
+// #phien-choi?mode=quiz&level=2&who=guest&range=7&q=...
+const EMPTY_FILTERS = EMPTY_SESSION_FILTERS;
 
 function filtersFromHash(): SessionFilters {
   if (typeof window === "undefined") return EMPTY_FILTERS;
-  const query = window.location.hash.split("?")[1] ?? "";
-  const params = new URLSearchParams(query);
-  const pick = (key: keyof SessionFilters) => params.get(key) ?? EMPTY_FILTERS[key];
-  return {
-    mode: pick("mode"), level: pick("level"), who: pick("who"),
-    status: pick("status"), device: pick("device"),
-    range: ["7", "14", "30"].includes(pick("range")) ? pick("range") : "all",
-    q: pick("q"),
-  };
+  return sessionFiltersFromParams(
+    new URLSearchParams(window.location.hash.split("?")[1] ?? ""),
+  );
 }
 
 function hashFor(tab: TabId, f: SessionFilters): string {
   if (tab !== "phien-choi") return `#${tab}`;
-  const params = new URLSearchParams();
-  (Object.keys(EMPTY_FILTERS) as (keyof SessionFilters)[]).forEach((k) => {
-    if (f[k] !== EMPTY_FILTERS[k]) params.set(k, f[k]);
-  });
-  const query = params.toString();
+  const query = sessionFilterParams(f).toString();
   return query ? `#phien-choi?${query}` : "#phien-choi";
-}
-
-/** Mốc bắt đầu cửa sổ N ngày gồm hôm nay, 00:00 giờ VN (giống phía server). */
-function vnWindowStartMs(days: number): number {
-  const parts = new Intl.DateTimeFormat("en-CA", {
-    timeZone: "Asia/Ho_Chi_Minh", year: "numeric", month: "2-digit", day: "2-digit",
-  }).formatToParts(new Date());
-  const get = (type: string) => Number(parts.find((x) => x.type === type)?.value ?? 0);
-  const todayStartUtc = Date.UTC(get("year"), get("month") - 1, get("day")) - 7 * 3600000;
-  return todayStartUtc - (days - 1) * 86400000;
-}
-
-/** Phiên có khớp bộ lọc không; `ignore` = bỏ qua một chiều lọc (cross-filter:
- *  biểu đồ chế độ không tự lọc theo chế độ, biểu đồ level tương tự). */
-function sessionMatches(s: SessionRow, f: SessionFilters, ignore?: keyof SessionFilters): boolean {
-  if (ignore !== "mode" && f.mode && s.mode !== f.mode) return false;
-  if (ignore !== "level" && f.level && String(s.level) !== f.level) return false;
-  if (f.who === "guest" && !s.isGuest) return false;
-  if (f.who === "registered" && s.isGuest) return false;
-  if (f.status && (s.status ?? "finished") !== f.status) return false;
-  if (f.device && s.device?.type !== f.device) return false;
-  if (f.range !== "all" && +new Date(s.playedAt) < vnWindowStartMs(Number(f.range))) return false;
-  if (f.q && !s.playerName.toLowerCase().includes(f.q.trim().toLowerCase())) return false;
-  return true;
 }
 
 export default function DashboardSection() {
@@ -151,14 +114,7 @@ export default function DashboardSection() {
     setFilters(next);
     window.history.replaceState(null, "", hashFor("phien-choi", next));
   }, []);
-  const setFilter = useCallback(
-    (key: keyof SessionFilters, value: string) =>
-      updateFilters({ ...filters, [key]: value }),
-    [filters, updateFilters],
-  );
-  const hasFilters = (Object.keys(EMPTY_FILTERS) as (keyof SessionFilters)[]).some(
-    (k) => filters[k] !== EMPTY_FILTERS[k],
-  );
+  const hasFilters = hasSessionFilters(filters);
 
   // Số liệu tab Phiên chơi sau lọc (cross-filter cho 2 biểu đồ đầu).
   const sessionView = useMemo(() => {
@@ -536,94 +492,14 @@ export default function DashboardSection() {
               )}
               {tab === "phien-choi" && sessionView && (
                 <>
-                  <div className="session-filters" role="search" aria-label="Lọc phiên chơi">
-                    <input
-                      className="search-input session-filter-search"
-                      type="search"
-                      placeholder="Tìm theo tên người chơi…"
-                      aria-label="Tìm theo tên người chơi"
-                      value={filters.q}
-                      onChange={(e) => setFilter("q", e.target.value)}
-                    />
-                    <select
-                      className="filter-select"
-                      aria-label="Lọc theo chế độ chơi"
-                      value={filters.mode}
-                      onChange={(e) => setFilter("mode", e.target.value)}
-                    >
-                      <option value="">Mọi chế độ</option>
-                      {data.modeCounts.map((m) => (
-                        <option key={m.mode} value={m.mode}>
-                          {modeLabel(m.mode)}
-                        </option>
-                      ))}
-                    </select>
-                    <select
-                      className="filter-select"
-                      aria-label="Lọc theo level"
-                      value={filters.level}
-                      onChange={(e) => setFilter("level", e.target.value)}
-                    >
-                      <option value="">Mọi level</option>
-                      {data.levelCounts.map((l) => (
-                        <option key={l.level} value={String(l.level)}>
-                          Level {l.level}
-                        </option>
-                      ))}
-                    </select>
-                    <select
-                      className="filter-select"
-                      aria-label="Lọc khách hay đã đăng ký"
-                      value={filters.who}
-                      onChange={(e) => setFilter("who", e.target.value)}
-                    >
-                      <option value="">Khách + đã đăng ký</option>
-                      <option value="guest">Chỉ khách</option>
-                      <option value="registered">Chỉ đã đăng ký</option>
-                    </select>
-                    <select
-                      className="filter-select"
-                      aria-label="Lọc theo trạng thái phiên"
-                      value={filters.status}
-                      onChange={(e) => setFilter("status", e.target.value)}
-                    >
-                      <option value="">Mọi trạng thái</option>
-                      <option value="finished">Đã xong</option>
-                      <option value="playing">Đang chơi</option>
-                    </select>
-                    <select
-                      className="filter-select"
-                      aria-label="Lọc theo thiết bị"
-                      value={filters.device}
-                      onChange={(e) => setFilter("device", e.target.value)}
-                    >
-                      <option value="">Mọi thiết bị</option>
-                      <option value="mobile">📱 Mobile</option>
-                      <option value="desktop">💻 Desktop</option>
-                    </select>
-                    <select
-                      className="filter-select"
-                      aria-label="Lọc theo khoảng ngày"
-                      value={filters.range}
-                      onChange={(e) => setFilter("range", e.target.value)}
-                    >
-                      <option value="all">Tất cả thời gian</option>
-                      <option value="7">7 ngày qua</option>
-                      <option value="14">14 ngày qua</option>
-                      <option value="30">30 ngày qua</option>
-                    </select>
-                    <span className="toolbar-count" role="status">
-                      {sessionView.filtered.length} / {data.gamesCount} phiên
-                    </span>
-                    <button
-                      type="button"
-                      className="btn btn-ghost session-filter-clear"
-                      disabled={!hasFilters}
-                      onClick={() => updateFilters(EMPTY_FILTERS)}
-                    >
-                      Xóa lọc
-                    </button>
-                  </div>
+                  <SessionFilterBar
+                    filters={filters}
+                    onChange={updateFilters}
+                    modes={data.modeCounts.map((m) => m.mode)}
+                    levels={data.levelCounts.map((l) => l.level)}
+                    filteredCount={sessionView.filtered.length}
+                    totalCount={data.gamesCount}
+                  />
                   {sessionView.filtered.length === 0 ? (
                     <section className="admin-section">
                       <p className="empty-note">
