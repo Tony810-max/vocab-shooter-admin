@@ -12,6 +12,7 @@ import LineChart from "@/components/LineChart";
 import StackedBarChart from "@/components/StackedBarChart";
 import RefreshButton from "@/components/RefreshButton";
 import DeviceCell from "@/components/DeviceCell";
+import SeasonControl from "@/components/SeasonControl";
 import { formatDateTime, modeLabel, sessionStatusLabel } from "@/lib/format";
 import { adminQueryErrorTitle, useDashboardQuery } from "@/lib/admin-queries";
 
@@ -40,6 +41,8 @@ export default function DashboardSection() {
         </div>
         <RefreshButton />
       </div>
+
+      <SeasonControl />
 
       {isLoading ? (
         <p className="empty-note">Đang tải bảng điều khiển…</p>

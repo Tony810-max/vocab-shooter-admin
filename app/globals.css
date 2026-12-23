@@ -1045,3 +1045,31 @@ a {
   overflow-wrap: anywhere;
   user-select: all;
 }
+
+/* Thẻ điều khiển hiệu ứng 4 mùa */
+.season-card { margin-top: 18px; }
+.season-current { margin: 0 0 14px; color: #475569; }
+.season-mode-row { display: flex; gap: 10px; flex-wrap: wrap; margin-bottom: 12px; }
+.season-mode {
+  flex: 1 1 220px; text-align: left; padding: 12px 16px; border-radius: 12px;
+  border: 1.5px solid #e2e8f0; background: #f8fafc; cursor: pointer; font: inherit;
+  font-weight: 700; color: #083a63; display: flex; flex-direction: column; gap: 2px;
+}
+.season-mode span { font-weight: 400; font-size: 0.85rem; color: #64748b; }
+.season-mode.active { border-color: #0a4a7a; background: #e8f2fa; }
+.season-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; }
+.season-pick {
+  text-align: left; padding: 12px 14px; border-radius: 12px; cursor: pointer; font: inherit;
+  border: 1.5px solid #e2e8f0; background: #fff; color: #334155;
+  display: flex; flex-direction: column; gap: 3px;
+}
+.season-pick span { font-size: 0.82rem; color: #64748b; }
+.season-pick .season-swatch {
+  width: 100%; height: 8px; border-radius: 999px; background: var(--season-pick);
+  margin-bottom: 6px;
+}
+.season-pick.active { border-color: var(--season-pick); box-shadow: 0 0 0 1.5px var(--season-pick); }
+.season-mode:disabled, .season-pick:disabled { opacity: 0.6; cursor: wait; }
+.season-ok { color: #137333; margin: 12px 0 0; }
+.season-warn { color: #b3261e; margin: 12px 0 0; }
+.season-note { color: #64748b; font-size: 0.85rem; margin: 12px 0 0; }
