@@ -5,6 +5,7 @@
 // đã xem trong 30s thì lấy từ cache thay vì gọi Supabase + hiện skeleton
 // như trước. Trang này chỉ còn giữ metadata + đọc số trang từ URL.
 import SessionsSection from "@/components/SessionsSection";
+import GuestCleanupCard from "@/components/GuestCleanupCard";
 
 export const metadata = {
   title: "Phiên chơi — Vocab Shooter Quản trị",
@@ -19,5 +20,10 @@ export default async function SessionsPage({
   const params = await searchParams;
   const page = Math.max(1, Number.parseInt(params.page ?? "1", 10) || 1);
 
-  return <SessionsSection page={page} />;
+  return (
+    <>
+      <SessionsSection page={page} />
+      <GuestCleanupCard />
+    </>
+  );
 }
