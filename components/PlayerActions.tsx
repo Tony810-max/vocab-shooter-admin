@@ -167,7 +167,7 @@ export default function PlayerActions({ player }: { player: PlayerRow }) {
         aria-expanded={menuOpen}
         aria-controls={`player-menu-${player.id}`}
       >
-        Quản trị ▾
+        Quản trị <span className="menu-caret" aria-hidden="true">▾</span>
       </button>
       {menuOpen &&
         menuPos &&

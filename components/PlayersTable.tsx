@@ -77,7 +77,7 @@ export default function PlayersTable({ players }: { players: PlayerRow[] }) {
                     title="Sắp xếp theo lần cuối chơi"
                   >
                     Lần cuối chơi
-                    {lastPlayedSort === "desc" ? " ↓" : lastPlayedSort === "asc" ? " ↑" : ""}
+                    <span className="sort-arrow" aria-hidden="true">{lastPlayedSort === "desc" ? "↓" : lastPlayedSort === "asc" ? "↑" : "↕"}</span>
                   </button>
                 </th>
                 <th>Thiết bị gần nhất</th>
