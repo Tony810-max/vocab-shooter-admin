@@ -1,6 +1,7 @@
 // Biểu đồ đường + vùng SVG thuần: xu hướng theo ngày (người mới, độ
-// chính xác). Điểm value = null (ngày không có dữ liệu) sẽ đứt đoạn đường
-// thay vì kéo về 0 gây hiểu nhầm.
+// chính xác). Điểm value = null (ngày không có dữ liệu) KHÔNG vẽ điểm/nhãn
+// và không kéo về 0; đường nối liền các ngày có dữ liệu xuyên qua ngày
+// trống để xu hướng đọc được một mạch (đứt đoạn từng đoạn nhìn rất rối).
 export interface LinePoint {
   label: string;
   value: number | null;
@@ -19,12 +20,15 @@ export default function LineChart({
   color = "#1dd1a1",
   unit = "",
   maxValue,
+  labelZero = false,
 }: {
   data: LinePoint[];
   color?: string;
   unit?: string;
   /** Trần trục Y cố định (vd: 100 cho %). Mặc định theo giá trị lớn nhất. */
   maxValue?: number;
+  /** Hiện nhãn cho điểm 0 thật (vd 0% ngày có ván) để phân biệt ngày trống. */
+  labelZero?: boolean;
 }) {
   const values = data.map((d) => d.value).filter((v): v is number => v !== null);
   const max = Math.max(1, maxValue ?? Math.max(0, ...values));
@@ -34,18 +38,11 @@ export default function LineChart({
   const y = (v: number) => PAD_TOP + plotHeight - (v / max) * plotHeight;
   const gridValues = [...new Set([max, Math.round(max / 2), 0])];
 
-  // Tách thành các đoạn liên tục không có null để vẽ đường + vùng.
-  const segments: { x: number; y: number }[][] = [];
-  let current: { x: number; y: number }[] = [];
-  data.forEach((d, i) => {
-    if (d.value === null) {
-      if (current.length) segments.push(current);
-      current = [];
-    } else {
-      current.push({ x: x(i), y: y(d.value) });
-    }
-  });
-  if (current.length) segments.push(current);
+  // Chỉ các ngày có dữ liệu mới thành điểm; đường + vùng nối liền một mạch
+  // qua các ngày null (không bịa điểm 0 cho ngày không chơi).
+  const points = data.flatMap((d, i) =>
+    d.value === null ? [] : [{ x: x(i), y: y(d.value) }],
+  );
   const baseY = PAD_TOP + plotHeight;
 
   return (
@@ -64,27 +61,23 @@ export default function LineChart({
           </text>
         </g>
       ))}
-      {segments.map((seg, si) => (
-        <g key={si}>
-          {seg.length > 1 && (
-            <path
-              d={`M ${seg.map((p) => `${p.x},${p.y}`).join(" L ")} L ${seg[seg.length - 1].x},${baseY} L ${seg[0].x},${baseY} Z`}
-              fill={color}
-              opacity={0.16}
-            />
-          )}
-          {seg.length > 1 && (
-            <path
-              d={`M ${seg.map((p) => `${p.x},${p.y}`).join(" L ")}`}
-              fill="none"
-              stroke={color}
-              strokeWidth={2.5}
-              strokeLinejoin="round"
-              strokeLinecap="round"
-            />
-          )}
-        </g>
-      ))}
+      {points.length > 1 && (
+        <>
+          <path
+            d={`M ${points.map((p) => `${p.x},${p.y}`).join(" L ")} L ${points[points.length - 1].x},${baseY} L ${points[0].x},${baseY} Z`}
+            fill={color}
+            opacity={0.16}
+          />
+          <path
+            d={`M ${points.map((p) => `${p.x},${p.y}`).join(" L ")}`}
+            fill="none"
+            stroke={color}
+            strokeWidth={2.5}
+            strokeLinejoin="round"
+            strokeLinecap="round"
+          />
+        </>
+      )}
       {data.map((d, i) => (
         <g key={`${d.label}-${i}`}>
           <title>{d.tooltip ?? `${d.label}: ${d.value ?? "—"} ${unit}`}</title>
@@ -98,7 +91,7 @@ export default function LineChart({
                 stroke={color}
                 strokeWidth={2}
               />
-              {d.value > 0 && (
+              {(d.value > 0 || labelZero) && (
                 <text x={x(i)} y={y(d.value) - 8} className="bar-value" textAnchor="middle">
                   {d.value}
                   {unit}

@@ -197,7 +197,8 @@ export interface DaySplit {
   registered: number;
 }
 
-/** Độ chính xác trung bình một ngày; accuracy null = ngày không có ván. */
+/** Độ chính xác trung bình một ngày (chỉ ván đã chơi xong); accuracy null =
+ *  ngày không có ván nào xong — không vẽ điểm, tuyệt đối không thành 0%. */
 export interface DayAccuracy {
   date: string;
   label: string;
@@ -362,8 +363,15 @@ export async function getDashboardData(): Promise<DashboardData> {
   );
 
   const totalCorrect = sessions.reduce((sum, s) => sum + (s.correct_count ?? 0), 0);
-  const avgAccuracy = sessions.length
-    ? Math.round(sessions.reduce((sum, s) => sum + (s.accuracy ?? 0), 0) / sessions.length)
+  // Chỉ ván đã xong mới có độ chính xác thật; ván đang chơi dở lưu accuracy
+  // mặc định 0 lúc bắt đầu, tính vào sẽ kéo trung bình xuống oan (và có thể
+  // tạo điểm 0% giả cho ngày chỉ có ván dở). status null = ván cũ đã xong.
+  const finishedSessions = sessions.filter((s) => (s.status ?? "finished") !== "playing");
+  const avgAccuracy = finishedSessions.length
+    ? Math.round(
+        finishedSessions.reduce((sum, s) => sum + (s.accuracy ?? 0), 0) /
+          finishedSessions.length,
+      )
     : 0;
 
   // Top 10 người chơi theo điểm cao nhất — chỉ người đã đăng ký; khách
@@ -462,6 +470,8 @@ export async function getDashboardData(): Promise<DashboardData> {
     if (s.user_id === null) split.guest += 1;
     else split.registered += 1;
     splitMap.set(key, split);
+    // Độ chính xác theo ngày: bỏ ván đang chơi dở (accuracy 0 mặc định).
+    if ((s.status ?? "finished") === "playing") continue;
     const acc = accMap.get(key) ?? { sum: 0, games: 0 };
     acc.sum += s.accuracy ?? 0;
     acc.games += 1;

@@ -1,8 +1,14 @@
 // Mục Bảng điều khiển (client): đọc số liệu qua useQuery để vào lại trang
 // trong 30s thì lấy từ cache (không gọi Supabase, không hiện skeleton),
 // quá 30s thì tải lại nền trong lúc số liệu cũ vẫn hiển thị.
+//
+// Nội dung chia 4 tab cho đỡ dài (2026-12-23): Tổng quan / Người chơi /
+// Phiên chơi / Thiết bị & mùa. Tab đang mở ghi vào hash của URL
+// (#tong-quan, #nguoi-choi, #phien-choi, #thiet-bi) để tải lại trang
+// hoặc gửi link vẫn mở đúng tab; nút Back/Forward cũng đổi tab theo.
 "use client";
 
+import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import AdminError from "@/components/AdminError";
 import BarChart from "@/components/BarChart";
@@ -29,8 +35,67 @@ const MODE_COLORS: Record<string, string> = {
   writing: "#e84393",
 };
 
+const TABS = [
+  { id: "tong-quan", label: "Tổng quan", icon: "📊" },
+  { id: "nguoi-choi", label: "Người chơi", icon: "👥" },
+  { id: "phien-choi", label: "Phiên chơi", icon: "🎮" },
+  { id: "thiet-bi", label: "Thiết bị & mùa", icon: "📱" },
+] as const;
+
+type TabId = (typeof TABS)[number]["id"];
+
+function tabFromHash(): TabId {
+  if (typeof window === "undefined") return "tong-quan";
+  const hash = window.location.hash.replace(/^#/, "");
+  return TABS.some((t) => t.id === hash) ? (hash as TabId) : "tong-quan";
+}
+
 export default function DashboardSection() {
   const { data, isLoading, isError, error } = useDashboardQuery();
+  const [tab, setTab] = useState<TabId>("tong-quan");
+
+  // Mở đúng tab theo hash khi vào trang; Back/Forward (popstate) và
+  // sửa hash tay (hashchange) cũng đổi tab theo.
+  useEffect(() => {
+    setTab(tabFromHash());
+    const onNav = () => setTab(tabFromHash());
+    window.addEventListener("popstate", onNav);
+    window.addEventListener("hashchange", onNav);
+    return () => {
+      window.removeEventListener("popstate", onNav);
+      window.removeEventListener("hashchange", onNav);
+    };
+  }, []);
+
+  const selectTab = useCallback((id: TabId) => {
+    setTab(id);
+    // pushState thay vì gán location.hash để trang không nhảy cuộn
+    // tới phần tử trùng id và vẫn có mục lịch sử cho nút Back.
+    window.history.pushState(null, "", `#${id}`);
+  }, []);
+
+  // Phím mũi tên trái/phải chuyển tab như tablist chuẩn.
+  const onTabKeyDown = (e: React.KeyboardEvent) => {
+    if (e.key !== "ArrowRight" && e.key !== "ArrowLeft") return;
+    const idx = TABS.findIndex((t) => t.id === tab);
+    const next =
+      TABS[(idx + (e.key === "ArrowRight" ? 1 : TABS.length - 1)) % TABS.length];
+    selectTab(next.id);
+    document
+      .querySelector<HTMLButtonElement>(`[role="tab"][data-tab="${next.id}"]`)
+      ?.focus();
+  };
+
+  const dataState = isLoading ? (
+    <p className="empty-note">Đang tải bảng điều khiển…</p>
+  ) : isError ? (
+    <AdminError
+      title={adminQueryErrorTitle(error)}
+      message={error instanceof Error ? error.message : "Không đọc được dữ liệu."}
+    />
+  ) : !data ? (
+    <p className="empty-note">Chưa có dữ liệu.</p>
+  ) : null;
 
   return (
     <>
@@ -42,383 +107,410 @@ export default function DashboardSection() {
         <RefreshButton />
       </div>
 
-      <SeasonControl />
+      <div className="dash-tabs" role="tablist" aria-label="Mục bảng điều khiển">
+        {TABS.map((t) => (
+          <button
+            key={t.id}
+            type="button"
+            role="tab"
+            data-tab={t.id}
+            aria-selected={tab === t.id}
+            tabIndex={tab === t.id ? 0 : -1}
+            className={`dash-tab${tab === t.id ? " active" : ""}`}
+            onClick={() => selectTab(t.id)}
+            onKeyDown={onTabKeyDown}
+          >
+            <span aria-hidden="true">{t.icon}</span> {t.label}
+          </button>
+        ))}
+      </div>
 
-      {isLoading ? (
-        <p className="empty-note">Đang tải bảng điều khiển…</p>
-      ) : isError ? (
-        <AdminError
-          title={adminQueryErrorTitle(error)}
-          message={error instanceof Error ? error.message : "Không đọc được dữ liệu."}
-        />
-      ) : !data ? (
-        <p className="empty-note">Chưa có dữ liệu.</p>
-      ) : (
-        <>
-          <section className="stat-grid" aria-label="Thống kê tổng quan">
-            <div className="stat-card">
-              <span className="stat-icon" aria-hidden="true">
-                👥
-              </span>
-              <span className="stat-label">Người chơi</span>
-              <b>{data.usersCount}</b>
-              <span className="stat-sub">+{data.newUsersToday} hôm nay</span>
-            </div>
-            <div className="stat-card">
-              <span className="stat-icon" aria-hidden="true">
-                🎮
-              </span>
-              <span className="stat-label">Tổng số ván đã chơi</span>
-              <b>{data.gamesCount}</b>
-              <span className="stat-sub">+{data.gamesToday} hôm nay</span>
-            </div>
-            <div className="stat-card">
-              <span className="stat-icon" aria-hidden="true">
-                🎯
-              </span>
-              <span className="stat-label">Tổng từ bắt đúng</span>
-              <b>{data.totalCorrect}</b>
-              <span className="stat-sub">mọi người chơi</span>
-            </div>
-            <div className="stat-card">
-              <span className="stat-icon" aria-hidden="true">
-                ✅
-              </span>
-              <span className="stat-label">Độ chính xác trung bình</span>
-              <b>{data.avgAccuracy}%</b>
-              <span className="stat-sub">mọi phiên chơi</span>
-            </div>
-          </section>
-
-          <section aria-label="Thống kê người dùng">
-            <h2 className="section-title">Thống kê người dùng</h2>
-            <div className="stat-grid stat-grid-tight">
-              <div className="stat-card">
-                <span className="stat-icon" aria-hidden="true">
-                  ✨
-                </span>
-                <span className="stat-label">Tài khoản mới — 7 ngày qua</span>
-                <b>{data.newUsers7d}</b>
-                <span className="stat-sub">
-                  +{data.newUsersToday} hôm nay · {data.newUsers30d} trong 30 ngày
-                </span>
-              </div>
-              <div className="stat-card">
-                <span className="stat-icon" aria-hidden="true">
-                  🔥
-                </span>
-                <span className="stat-label">Người chơi hoạt động — 7 ngày qua</span>
-                <b>{data.activeUsers7d}</b>
-                <span className="stat-sub">
-                  {data.activeUsers30d} người trong 30 ngày · tổng {data.usersCount} tài khoản
-                </span>
-              </div>
-              <div className="stat-card">
-                <span className="stat-icon" aria-hidden="true">
-                  👤
-                </span>
-                <span className="stat-label">Khách đã chơi (chưa đăng nhập)</span>
-                <b>{data.distinctGuests}</b>
-                <span className="stat-sub">
-                  {data.guestGamesCount} phiên khách · +{data.guestGamesToday} hôm nay
-                </span>
-              </div>
-              <div className="stat-card">
-                <span className="stat-icon" aria-hidden="true">
-                  🏁
-                </span>
-                <span className="stat-label">Tỉ lệ ván chơi xong</span>
-                <b>
-                  {data.gamesCount === 0
-                    ? "—"
-                    : `${Math.round((data.finishedCount / data.gamesCount) * 100)}%`}
-                </b>
-                <span className="stat-sub">
-                  {data.finishedCount} đã xong · {data.playingCount} đang chơi/chưa xong
-                </span>
-              </div>
-            </div>
-          </section>
-
-          <div className="chart-grid">
-            <section className="chart-card" aria-label="Ván chơi 14 ngày qua">
-              <h2>Ván chơi — 14 ngày qua</h2>
-              {data.gamesCount === 0 ? (
-                <p className="empty-note">Chưa có phiên chơi nào được lưu.</p>
-              ) : (
-                <BarChart data={data.dailyGames} color="#0a4a7a" unit="ván" />
-              )}
-            </section>
-            <section className="chart-card" aria-label="Người chơi mới 14 ngày qua">
-              <h2>Người chơi mới — 14 ngày qua</h2>
-              {data.usersCount === 0 ? (
-                <p className="empty-note">Chưa có người chơi nào đăng ký.</p>
-              ) : (
-                <LineChart
-                  data={data.dailyUsers.map((d) => ({ label: d.label, value: d.value }))}
-                  color="#1dd1a1"
-                  unit=" người"
-                />
-              )}
-            </section>
-          </div>
-
-          <div className="chart-grid">
-            <section className="chart-card" aria-label="Top 10 người chơi">
-              <h2>Top 10 người chơi</h2>
-              {data.topPlayers.length === 0 ? (
-                <p className="empty-note">Chưa có phiên chơi nào được lưu.</p>
-              ) : (
+      <div role="tabpanel">
+        {tab === "thiet-bi" ? (
+          <>
+            <SeasonControl />
+            {dataState ??
+              (data && (
                 <>
-                  <HorizontalBars
-                    items={data.topPlayers.map((p, i) => ({
-                      label: p.name,
-                      value: p.bestScore,
-                      sub: `${p.games} ván`,
-                      rank: MEDALS[i] ?? String(i + 1),
-                    }))}
-                    color="#ff6b57"
-                    unit="điểm"
-                  />
-                  <p className="card-link">
-                    <Link href="/admin/nguoi-choi">Xem tất cả người chơi →</Link>
-                  </p>
+              <div className="chart-grid chart-grid-single">
+              <section className="chart-card" aria-label="Phiên chơi theo thiết bị">
+                            <h2>Thiết bị chơi — Mobile / Desktop</h2>
+                            {data.deviceStats.mobile + data.deviceStats.desktop === 0 ? (
+                              <p className="empty-note">
+                                Chưa có dữ liệu thiết bị. Số liệu bắt đầu có từ các phiên chơi mới
+                                {data.deviceStats.unknown > 0
+                                  ? ` (${data.deviceStats.unknown} phiên cũ chưa ghi thiết bị)`
+                                  : ""}
+                                .
+                              </p>
+                            ) : (
+                              <>
+                                <DonutChart
+                                  slices={[
+                                    { label: "📱 Mobile", value: data.deviceStats.mobile, color: "#ff6b57" },
+                                    { label: "💻 Desktop", value: data.deviceStats.desktop, color: "#0a4a7a" },
+                                  ]}
+                                  centerLabel="phiên có dữ liệu"
+                                  unit="phiên"
+                                />
+                                <p className="card-link">
+                                  {data.deviceStats.mobilePlayers} người/khách chơi bằng Mobile ·{" "}
+                                  {data.deviceStats.desktopPlayers} bằng Desktop
+                                  {data.deviceStats.unknown > 0
+                                    ? ` · ${data.deviceStats.unknown} phiên cũ chưa ghi thiết bị`
+                                    : ""}
+                                </p>
+                              </>
+                            )}
+                          </section>
+              </div>
+                </>
+              ))}
+          </>
+        ) : dataState ? (
+          dataState
+        ) : (
+          data && (
+            <>
+              {tab === "tong-quan" && (
+                <>
+              <section className="stat-grid" aria-label="Thống kê tổng quan">
+                          <div className="stat-card">
+                            <span className="stat-icon" aria-hidden="true">
+                              👥
+                            </span>
+                            <span className="stat-label">Người chơi</span>
+                            <b>{data.usersCount}</b>
+                            <span className="stat-sub">+{data.newUsersToday} hôm nay</span>
+                          </div>
+                          <div className="stat-card">
+                            <span className="stat-icon" aria-hidden="true">
+                              🎮
+                            </span>
+                            <span className="stat-label">Tổng số ván đã chơi</span>
+                            <b>{data.gamesCount}</b>
+                            <span className="stat-sub">+{data.gamesToday} hôm nay</span>
+                          </div>
+                          <div className="stat-card">
+                            <span className="stat-icon" aria-hidden="true">
+                              🎯
+                            </span>
+                            <span className="stat-label">Tổng từ bắt đúng</span>
+                            <b>{data.totalCorrect}</b>
+                            <span className="stat-sub">mọi người chơi</span>
+                          </div>
+                          <div className="stat-card">
+                            <span className="stat-icon" aria-hidden="true">
+                              ✅
+                            </span>
+                            <span className="stat-label">Độ chính xác trung bình</span>
+                            <b>{data.avgAccuracy}%</b>
+                            <span className="stat-sub">mọi phiên chơi</span>
+                          </div>
+                        </section>
+              <div className="chart-grid">
+              <section className="chart-card" aria-label="Ván chơi 14 ngày qua">
+                            <h2>Ván chơi — 14 ngày qua</h2>
+                            {data.gamesCount === 0 ? (
+                              <p className="empty-note">Chưa có phiên chơi nào được lưu.</p>
+                            ) : (
+                              <BarChart data={data.dailyGames} color="#0a4a7a" unit="ván" />
+                            )}
+                          </section>
+              <section className="chart-card" aria-label="Người chơi mới 14 ngày qua">
+                            <h2>Người chơi mới — 14 ngày qua</h2>
+                            {data.usersCount === 0 ? (
+                              <p className="empty-note">Chưa có người chơi nào đăng ký.</p>
+                            ) : (
+                              <LineChart
+                                data={data.dailyUsers.map((d) => ({ label: d.label, value: d.value }))}
+                                color="#1dd1a1"
+                                unit=" người"
+                              />
+                            )}
+                          </section>
+              </div>
                 </>
               )}
-            </section>
-            <section className="chart-card" aria-label="Ván chơi theo level">
-              <h2>Ván chơi theo level</h2>
-              {data.levelCounts.length === 0 ? (
-                <p className="empty-note">Chưa có phiên chơi nào được lưu.</p>
-              ) : (
-                <HorizontalBars
-                  items={data.levelCounts.map((l) => ({
-                    label: `Level ${l.level}`,
-                    value: l.games,
-                  }))}
-                  color="#0a4a7a"
-                  unit="ván"
-                />
-              )}
-            </section>
-          </div>
-
-          <div className="chart-grid">
-            <section className="chart-card" aria-label="Tỉ lệ phiên chơi theo chế độ">
-              <h2>Tỉ lệ phiên theo chế độ</h2>
-              {data.gamesCount === 0 ? (
-                <p className="empty-note">Chưa có phiên chơi nào được lưu.</p>
-              ) : (
-                <DonutChart
-                  slices={data.modeCounts.map((m) => ({
-                    label: modeLabel(m.mode),
-                    value: m.games,
-                    color: MODE_COLORS[m.mode] ?? "#94a3b8",
-                  }))}
-                  centerLabel="phiên chơi"
-                  unit="phiên"
-                />
-              )}
-            </section>
-            <section className="chart-card" aria-label="Khách và người đã đăng ký theo ngày">
-              <h2>Khách / đã đăng ký — 14 ngày qua</h2>
-              {data.gamesCount === 0 ? (
-                <p className="empty-note">Chưa có phiên chơi nào được lưu.</p>
-              ) : (
-                <StackedBarChart
-                  data={data.dailySplit}
-                  bottomLabel="Đã đăng ký"
-                  topLabel="Khách"
-                  unit="phiên"
-                />
-              )}
-            </section>
-          </div>
-
-          <div className="chart-grid">
-            <section className="chart-card" aria-label="Độ chính xác trung bình theo ngày">
-              <h2>Độ chính xác — 14 ngày qua</h2>
-              {data.gamesCount === 0 ? (
-                <p className="empty-note">Chưa có phiên chơi nào được lưu.</p>
-              ) : (
-                <LineChart
-                  data={data.dailyAccuracy.map((d) => ({
-                    label: d.label,
-                    value: d.accuracy,
-                    tooltip:
-                      d.accuracy === null
-                        ? `${d.label}: không có ván nào`
-                        : `${d.label}: ${d.accuracy}% (${d.games} ván)`,
-                  }))}
-                  color="#6c5ce7"
-                  unit="%"
-                  maxValue={100}
-                />
-              )}
-            </section>
-            <section className="chart-card" aria-label="Ván chơi theo thứ trong tuần">
-              <h2>Ván chơi theo thứ trong tuần</h2>
-              {data.gamesCount === 0 ? (
-                <p className="empty-note">Chưa có phiên chơi nào được lưu.</p>
-              ) : (
-                <BarChart
-                  data={data.weekdayCounts.map((w) => ({
-                    date: w.label,
-                    label: w.label,
-                    value: w.games,
-                  }))}
-                  color="#e84393"
-                  unit="ván"
-                />
-              )}
-            </section>
-          </div>
-
-          <div className="chart-grid">
-            <section className="chart-card" aria-label="Tỉ lệ trả lời đúng và sai">
-              <h2>Trả lời đúng / sai</h2>
-              {data.totalCorrect + data.totalMissed === 0 ? (
-                <p className="empty-note">Chưa có lượt trả lời nào được lưu.</p>
-              ) : (
-                <DonutChart
-                  slices={[
-                    { label: "Đúng", value: data.totalCorrect, color: "#1dd1a1" },
-                    { label: "Sai", value: data.totalMissed, color: "#ff6b57" },
-                  ]}
-                  centerLabel="lượt trả lời"
-                  unit="lượt"
-                />
-              )}
-            </section>
-            <section
-              className="chart-card"
-              aria-label="Khách, người đã đăng ký và trạng thái phiên"
-            >
-              <h2>Khách và trạng thái phiên</h2>
-              {data.gamesCount === 0 ? (
-                <p className="empty-note">Chưa có phiên chơi nào được lưu.</p>
-              ) : (
+              {tab === "nguoi-choi" && (
                 <>
-                  <h3 className="chart-subhead">Ai đang chơi?</h3>
-                  <HorizontalBars
-                    items={[
-                      {
-                        label: "Đã đăng ký",
-                        value: data.registeredGamesCount,
-                        sub: `${Math.round((data.registeredGamesCount / data.gamesCount) * 100)}%`,
-                      },
-                      {
-                        label: "Khách",
-                        value: data.guestGamesCount,
-                        sub: `${Math.round((data.guestGamesCount / data.gamesCount) * 100)}%`,
-                      },
-                    ]}
-                    color="#0a4a7a"
-                    unit="phiên"
-                  />
-                  <h3 className="chart-subhead">Phiên đã kết thúc chưa?</h3>
-                  <HorizontalBars
-                    items={[
-                      {
-                        label: "Đã xong",
-                        value: data.finishedCount,
-                        sub: `${Math.round((data.finishedCount / data.gamesCount) * 100)}%`,
-                      },
-                      {
-                        label: "Đang chơi",
-                        value: data.playingCount,
-                        sub: `${Math.round((data.playingCount / data.gamesCount) * 100)}%`,
-                      },
-                    ]}
-                    color="#1dd1a1"
-                    unit="phiên"
-                  />
-                </>
-              )}
-            </section>
-          </div>
-
-          <div className="chart-grid">
-            <section className="chart-card" aria-label="Phiên chơi theo thiết bị">
-              <h2>Thiết bị chơi — Mobile / Desktop</h2>
-              {data.deviceStats.mobile + data.deviceStats.desktop === 0 ? (
-                <p className="empty-note">
-                  Chưa có dữ liệu thiết bị. Số liệu bắt đầu có từ các phiên chơi mới
-                  {data.deviceStats.unknown > 0
-                    ? ` (${data.deviceStats.unknown} phiên cũ chưa ghi thiết bị)`
-                    : ""}
-                  .
-                </p>
-              ) : (
-                <>
-                  <DonutChart
-                    slices={[
-                      { label: "📱 Mobile", value: data.deviceStats.mobile, color: "#ff6b57" },
-                      { label: "💻 Desktop", value: data.deviceStats.desktop, color: "#0a4a7a" },
-                    ]}
-                    centerLabel="phiên có dữ liệu"
-                    unit="phiên"
-                  />
-                  <p className="card-link">
-                    {data.deviceStats.mobilePlayers} người/khách chơi bằng Mobile ·{" "}
-                    {data.deviceStats.desktopPlayers} bằng Desktop
-                    {data.deviceStats.unknown > 0
-                      ? ` · ${data.deviceStats.unknown} phiên cũ chưa ghi thiết bị`
-                      : ""}
-                  </p>
-                </>
-              )}
-            </section>
-          </div>
-
-          <section className="admin-section">
-            <h2>10 phiên chơi gần nhất</h2>
-            {data.recent.length === 0 ? (
-              <p className="empty-note">Chưa có phiên chơi nào được lưu.</p>
-            ) : (
-              <div className="table-wrap">
-                <table className="data-table">
-                  <thead>
-                    <tr>
-                      <th>Người chơi</th>
-                      <th>Chế độ</th>
-                      <th>Điểm</th>
-                      <th>Level</th>
-                      <th>WPM</th>
-                      <th>Chính xác</th>
-                      <th>Thiết bị</th>
-                      <th>Trạng thái</th>
-                      <th>Thời gian</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {data.recent.map((s) => (
-                      <tr key={s.id}>
-                        <td>
-                          <strong>{s.playerName}</strong>
-                        </td>
-                        <td>{modeLabel(s.mode)}</td>
-                        <td>{s.score}</td>
-                        <td>{s.level}</td>
-                        <td>{s.wpm}</td>
-                        <td>{s.accuracy}%</td>
-                        <td>
-                          <DeviceCell device={s.device} context={s.playerName} />
-                        </td>
-                        <td>{sessionStatusLabel(s.status)}</td>
-                        <td>{formatDateTime(s.playedAt)}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
+              <section aria-label="Thống kê người dùng">
+                          <h2 className="section-title">Thống kê người dùng</h2>
+                          <div className="stat-grid stat-grid-tight">
+                            <div className="stat-card">
+                              <span className="stat-icon" aria-hidden="true">
+                                ✨
+                              </span>
+                              <span className="stat-label">Tài khoản mới — 7 ngày qua</span>
+                              <b>{data.newUsers7d}</b>
+                              <span className="stat-sub">
+                                +{data.newUsersToday} hôm nay · {data.newUsers30d} trong 30 ngày
+                              </span>
+                            </div>
+                            <div className="stat-card">
+                              <span className="stat-icon" aria-hidden="true">
+                                🔥
+                              </span>
+                              <span className="stat-label">Người chơi hoạt động — 7 ngày qua</span>
+                              <b>{data.activeUsers7d}</b>
+                              <span className="stat-sub">
+                                {data.activeUsers30d} người trong 30 ngày · tổng {data.usersCount} tài khoản
+                              </span>
+                            </div>
+                            <div className="stat-card">
+                              <span className="stat-icon" aria-hidden="true">
+                                👤
+                              </span>
+                              <span className="stat-label">Khách đã chơi (chưa đăng nhập)</span>
+                              <b>{data.distinctGuests}</b>
+                              <span className="stat-sub">
+                                {data.guestGamesCount} phiên khách · +{data.guestGamesToday} hôm nay
+                              </span>
+                            </div>
+                            <div className="stat-card">
+                              <span className="stat-icon" aria-hidden="true">
+                                🏁
+                              </span>
+                              <span className="stat-label">Tỉ lệ ván chơi xong</span>
+                              <b>
+                                {data.gamesCount === 0
+                                  ? "—"
+                                  : `${Math.round((data.finishedCount / data.gamesCount) * 100)}%`}
+                              </b>
+                              <span className="stat-sub">
+                                {data.finishedCount} đã xong · {data.playingCount} đang chơi/chưa xong
+                              </span>
+                            </div>
+                          </div>
+                        </section>
+              <div className="chart-grid">
+              <section className="chart-card" aria-label="Top 10 người chơi">
+                            <h2>Top 10 người chơi</h2>
+                            {data.topPlayers.length === 0 ? (
+                              <p className="empty-note">Chưa có phiên chơi nào được lưu.</p>
+                            ) : (
+                              <>
+                                <HorizontalBars
+                                  items={data.topPlayers.map((p, i) => ({
+                                    label: p.name,
+                                    value: p.bestScore,
+                                    sub: `${p.games} ván`,
+                                    rank: MEDALS[i] ?? String(i + 1),
+                                  }))}
+                                  color="#ff6b57"
+                                  unit="điểm"
+                                />
+                                <p className="card-link">
+                                  <Link href="/admin/nguoi-choi">Xem tất cả người chơi →</Link>
+                                </p>
+                              </>
+                            )}
+                          </section>
+              <section className="chart-card" aria-label="Khách và người đã đăng ký theo ngày">
+                            <h2>Khách / đã đăng ký — 14 ngày qua</h2>
+                            {data.gamesCount === 0 ? (
+                              <p className="empty-note">Chưa có phiên chơi nào được lưu.</p>
+                            ) : (
+                              <StackedBarChart
+                                data={data.dailySplit}
+                                bottomLabel="Đã đăng ký"
+                                topLabel="Khách"
+                                unit="phiên"
+                              />
+                            )}
+                          </section>
               </div>
-            )}
-            <p className="card-link">
-              <Link href="/admin/phien-choi">Xem thêm — tất cả {data.gamesCount} phiên chơi →</Link>
-            </p>
-          </section>
-        </>
-      )}
+              <div className="chart-grid">
+              <section
+                            className="chart-card"
+                            aria-label="Khách, người đã đăng ký và trạng thái phiên"
+                          >
+                            <h2>Khách và trạng thái phiên</h2>
+                            {data.gamesCount === 0 ? (
+                              <p className="empty-note">Chưa có phiên chơi nào được lưu.</p>
+                            ) : (
+                              <>
+                                <h3 className="chart-subhead">Ai đang chơi?</h3>
+                                <HorizontalBars
+                                  items={[
+                                    {
+                                      label: "Đã đăng ký",
+                                      value: data.registeredGamesCount,
+                                      sub: `${Math.round((data.registeredGamesCount / data.gamesCount) * 100)}%`,
+                                    },
+                                    {
+                                      label: "Khách",
+                                      value: data.guestGamesCount,
+                                      sub: `${Math.round((data.guestGamesCount / data.gamesCount) * 100)}%`,
+                                    },
+                                  ]}
+                                  color="#0a4a7a"
+                                  unit="phiên"
+                                />
+                                <h3 className="chart-subhead">Phiên đã kết thúc chưa?</h3>
+                                <HorizontalBars
+                                  items={[
+                                    {
+                                      label: "Đã xong",
+                                      value: data.finishedCount,
+                                      sub: `${Math.round((data.finishedCount / data.gamesCount) * 100)}%`,
+                                    },
+                                    {
+                                      label: "Đang chơi",
+                                      value: data.playingCount,
+                                      sub: `${Math.round((data.playingCount / data.gamesCount) * 100)}%`,
+                                    },
+                                  ]}
+                                  color="#1dd1a1"
+                                  unit="phiên"
+                                />
+                              </>
+                            )}
+                          </section>
+              <section className="chart-card" aria-label="Tỉ lệ trả lời đúng và sai">
+                            <h2>Trả lời đúng / sai</h2>
+                            {data.totalCorrect + data.totalMissed === 0 ? (
+                              <p className="empty-note">Chưa có lượt trả lời nào được lưu.</p>
+                            ) : (
+                              <DonutChart
+                                slices={[
+                                  { label: "Đúng", value: data.totalCorrect, color: "#1dd1a1" },
+                                  { label: "Sai", value: data.totalMissed, color: "#ff6b57" },
+                                ]}
+                                centerLabel="lượt trả lời"
+                                unit="lượt"
+                              />
+                            )}
+                          </section>
+              </div>
+                </>
+              )}
+              {tab === "phien-choi" && (
+                <>
+              <div className="chart-grid">
+              <section className="chart-card" aria-label="Tỉ lệ phiên chơi theo chế độ">
+                            <h2>Tỉ lệ phiên theo chế độ</h2>
+                            {data.gamesCount === 0 ? (
+                              <p className="empty-note">Chưa có phiên chơi nào được lưu.</p>
+                            ) : (
+                              <DonutChart
+                                slices={data.modeCounts.map((m) => ({
+                                  label: modeLabel(m.mode),
+                                  value: m.games,
+                                  color: MODE_COLORS[m.mode] ?? "#94a3b8",
+                                }))}
+                                centerLabel="phiên chơi"
+                                unit="phiên"
+                              />
+                            )}
+                          </section>
+              <section className="chart-card" aria-label="Ván chơi theo level">
+                            <h2>Ván chơi theo level</h2>
+                            {data.levelCounts.length === 0 ? (
+                              <p className="empty-note">Chưa có phiên chơi nào được lưu.</p>
+                            ) : (
+                              <HorizontalBars
+                                items={data.levelCounts.map((l) => ({
+                                  label: `Level ${l.level}`,
+                                  value: l.games,
+                                }))}
+                                color="#0a4a7a"
+                                unit="ván"
+                              />
+                            )}
+                          </section>
+              </div>
+              <div className="chart-grid">
+              <section className="chart-card" aria-label="Độ chính xác trung bình theo ngày">
+                            <h2>Độ chính xác — 14 ngày qua</h2>
+                            {data.gamesCount === 0 ? (
+                              <p className="empty-note">Chưa có phiên chơi nào được lưu.</p>
+                            ) : (
+                              <LineChart
+                                data={data.dailyAccuracy.map((d) => ({
+                                  label: d.label,
+                                  value: d.accuracy,
+                                  tooltip:
+                                    d.accuracy === null
+                                      ? `${d.label}: không có ván nào`
+                                      : `${d.label}: ${d.accuracy}% (${d.games} ván)`,
+                                }))}
+                                color="#6c5ce7"
+                                unit="%"
+                                maxValue={100}
+                                labelZero
+                              />
+                            )}
+                          </section>
+              <section className="chart-card" aria-label="Ván chơi theo thứ trong tuần">
+                            <h2>Ván chơi theo thứ trong tuần</h2>
+                            {data.gamesCount === 0 ? (
+                              <p className="empty-note">Chưa có phiên chơi nào được lưu.</p>
+                            ) : (
+                              <BarChart
+                                data={data.weekdayCounts.map((w) => ({
+                                  date: w.label,
+                                  label: w.label,
+                                  value: w.games,
+                                }))}
+                                color="#e84393"
+                                unit="ván"
+                              />
+                            )}
+                          </section>
+              </div>
+              <section className="admin-section">
+                          <h2>10 phiên chơi gần nhất</h2>
+                          {data.recent.length === 0 ? (
+                            <p className="empty-note">Chưa có phiên chơi nào được lưu.</p>
+                          ) : (
+                            <div className="table-wrap">
+                              <table className="data-table">
+                                <thead>
+                                  <tr>
+                                    <th>Người chơi</th>
+                                    <th>Chế độ</th>
+                                    <th>Điểm</th>
+                                    <th>Level</th>
+                                    <th>WPM</th>
+                                    <th>Chính xác</th>
+                                    <th>Thiết bị</th>
+                                    <th>Trạng thái</th>
+                                    <th>Thời gian</th>
+                                  </tr>
+                                </thead>
+                                <tbody>
+                                  {data.recent.map((s) => (
+                                    <tr key={s.id}>
+                                      <td>
+                                        <strong>{s.playerName}</strong>
+                                      </td>
+                                      <td>{modeLabel(s.mode)}</td>
+                                      <td>{s.score}</td>
+                                      <td>{s.level}</td>
+                                      <td>{s.wpm}</td>
+                                      <td>{s.accuracy}%</td>
+                                      <td>
+                                        <DeviceCell device={s.device} context={s.playerName} />
+                                      </td>
+                                      <td>{sessionStatusLabel(s.status)}</td>
+                                      <td>{formatDateTime(s.playedAt)}</td>
+                                    </tr>
+                                  ))}
+                                </tbody>
+                              </table>
+                            </div>
+                          )}
+                          <p className="card-link">
+                            <Link href="/admin/phien-choi">Xem thêm — tất cả {data.gamesCount} phiên chơi →</Link>
+                          </p>
+                        </section>
+                </>
+              )}
+            </>
+          )
+        )}
+      </div>
     </>
   );
 }

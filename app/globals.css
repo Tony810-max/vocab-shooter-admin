@@ -1073,3 +1073,50 @@ a {
 .season-ok { color: #137333; margin: 12px 0 0; }
 .season-warn { color: #b3261e; margin: 12px 0 0; }
 .season-note { color: #64748b; font-size: 0.85rem; margin: 12px 0 0; }
+
+/* ---------- Tab bảng điều khiển (2026-12-23) ---------- */
+.dash-tabs {
+  position: sticky;
+  top: 0;
+  z-index: 15;
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  padding: 12px 2px 10px;
+  margin: 4px -2px 0;
+  background: rgba(241, 245, 249, 0.94);
+  backdrop-filter: blur(6px);
+}
+.dash-tabs::-webkit-scrollbar { display: none; }
+.dash-tab {
+  flex: 0 0 auto;
+  min-height: 44px;
+  padding: 10px 18px;
+  border-radius: 999px;
+  border: 1px solid #cbd5e1;
+  background: #fff;
+  color: #334155;
+  font: inherit;
+  font-weight: 700;
+  font-size: 0.95rem;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  white-space: nowrap;
+}
+.dash-tab:hover { border-color: #0a4a7a; color: #0a4a7a; }
+.dash-tab.active {
+  background: #0a4a7a;
+  border-color: #0a4a7a;
+  color: #fff;
+  box-shadow: 0 4px 14px rgba(10, 74, 122, 0.35);
+}
+.dash-tab:focus-visible { outline: 2px solid #ff6b57; outline-offset: 2px; }
+/* Lưới một thẻ duy nhất (tab Thiết bị) giãn hết chiều ngang. */
+.chart-grid-single { grid-template-columns: 1fr; }
+@media (max-width: 900px) {
+  /* Chừa chỗ cho nút menu cố định góc trái trên điện thoại. */
+  .dash-tabs { top: 56px; }
+}
