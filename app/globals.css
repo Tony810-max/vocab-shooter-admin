@@ -719,7 +719,9 @@ a {
 .modal-field select:focus {
   outline: 2px solid #0a4a7a;
   border-color: #0a4a7a;
-  background: #fff;
+  /* background-color (không shorthand background): shorthand xoá mất
+     background-image chevron khi select được focus. */
+  background-color: #fff;
 }
 .modal-row {
   display: grid;
@@ -1174,13 +1176,26 @@ a {
 select {
   appearance: none;
   -webkit-appearance: none;
+  -moz-appearance: none;
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%230a4a7a' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
   background-repeat: no-repeat;
   background-position: right 12px center;
   background-size: 16px 16px;
   padding-right: 38px;
+  /* Vùng chạm tối thiểu 44px; chữ dài (vd "Khách + đã đăng ký" ở bộ lọc
+     phiên trên mobile) cắt bằng dấu … thay vì chạy dưới chevron. */
+  min-height: 44px;
+  max-width: 100%;
+  cursor: pointer;
+  text-overflow: ellipsis;
 }
 select:disabled { opacity: 0.55; cursor: not-allowed; }
+.filter-select:focus-visible,
+.modal-field select:focus-visible,
+select:focus-visible {
+  outline: 2px solid #0a4a7a;
+  outline-offset: 2px;
+}
 /* Phân trang: vùng chạm tối thiểu 44px, mũi tên + chữ căn giữa một hàng. */
 .page-link {
   display: inline-flex;
