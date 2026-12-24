@@ -1229,3 +1229,26 @@ select:focus-visible {
 /* Mũi tên mở menu Quản trị xoay khi menu mở. */
 .menu-caret { display: inline-block; transition: transform 0.18s ease; }
 [aria-expanded="true"] .menu-caret { transform: rotate(180deg); }
+
+/* ---------- Biểu đồ tương tác (2026-12-24) ---------- */
+.chart-wrap { position: relative; }
+.chart-interactive { touch-action: pan-y; cursor: crosshair; outline: none; border-radius: 8px; }
+.chart-interactive:focus-visible, .hbar-list:focus-visible { outline: 3px solid #1dd1a1; outline-offset: 2px; }
+.chart-crosshair { stroke: #94a3b8; stroke-width: 1; stroke-dasharray: 4 4; }
+.chart-tooltip {
+  position: absolute; top: 0; transform: translate(-50%, -110%);
+  background: #0b2239; color: #fff; font-size: 0.8rem; font-weight: 600;
+  padding: 5px 9px; border-radius: 8px; pointer-events: none;
+  white-space: nowrap; max-width: 92%; overflow: hidden; text-overflow: ellipsis; z-index: 2;
+}
+.chart-value-line { margin: 8px 0 0; font-weight: 700; color: #083a63; min-height: 1.2em; }
+.chart-hint { margin: 2px 0 0; font-size: 0.8rem; color: #64748b; }
+.donut-legend-btn, .chart-legend-btn {
+  display: flex; align-items: center; gap: 8px; width: 100%;
+  background: none; border: 1px solid transparent; border-radius: 8px;
+  padding: 4px 8px; font: inherit; color: inherit; cursor: pointer; text-align: left;
+}
+.donut-legend-btn.is-active { border-color: #cbd5e1; background: #f1f5f9; }
+.chart-legend-btn.is-off { opacity: 0.4; text-decoration: line-through; }
+.hbar-row.is-active .hbar-name { color: #083a63; }
+@media (max-width: 640px) { .chart-tooltip { display: none; } }
