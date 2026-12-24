@@ -12,6 +12,7 @@ const NAV_ITEMS = [
   { href: "/admin", label: "Bảng điều khiển", icon: "📊", exact: true },
   { href: "/admin/nguoi-choi", label: "Người chơi", icon: "👥", exact: false },
   { href: "/admin/phien-choi", label: "Phiên chơi", icon: "🎮", exact: false },
+  { href: "/admin/lich-su-hoat-dong", label: "Lịch sử hoạt động", icon: "🕘", exact: false },
   { href: "/admin/tu-vung", label: "Từ vựng", icon: "📚", exact: false },
 ];
 
