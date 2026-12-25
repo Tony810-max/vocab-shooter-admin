@@ -3,6 +3,7 @@
 import { NextResponse } from "next/server";
 import { getAdminClient } from "@/lib/supabase/admin";
 import { requireAdmin } from "@/lib/vocab-admin-server";
+import { formatDate } from "@fatdevcon/precisekit/date";
 
 export const dynamic = "force-dynamic";
 
@@ -24,9 +25,8 @@ export async function GET() {
       all.push(...((data ?? []) as Record<string, unknown>[]));
       if ((data ?? []).length < PAGE) break;
     }
-    const day = new Date()
-      .toLocaleDateString("vi-VN", { timeZone: "Asia/Ho_Chi_Minh" })
-      .replaceAll("/", "-");
+    // Ngày giờ VN dạng d-M-yyyy (vd 2-12-2026) như tên file trước đây.
+    const day = formatDate(new Date(), "d-M-yyyy", { timeZone: "Asia/Ho_Chi_Minh" });
     const body = JSON.stringify(all, null, 2);
     return new NextResponse(body, {
       headers: {

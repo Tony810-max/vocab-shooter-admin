@@ -6,6 +6,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { getAdminClient } from "@/lib/supabase/admin";
 import { requireAdmin } from "@/lib/vocab-admin-server";
 import { validateVocabInput } from "@/lib/vocab-admin";
+import { chunk } from "@fatdevcon/precisekit/array";
 
 export const dynamic = "force-dynamic";
 
@@ -73,11 +74,11 @@ export async function POST(request: NextRequest) {
   try {
     const admin = getAdminClient();
     const words = valid.map((r) => String(r.word));
-    for (let i = 0; i < words.length; i += CHUNK) {
+    for (const batch of chunk(words, CHUNK)) {
       const { data, error } = await admin
         .from("vocabulary")
         .select("word")
-        .in("word", words.slice(i, i + CHUNK));
+        .in("word", batch);
       if (error) throw new Error(error.message);
       for (const r of (data ?? []) as { word: string }[]) existing.add(r.word);
     }
@@ -90,11 +91,10 @@ export async function POST(request: NextRequest) {
   let updated = 0;
   try {
     const admin = getAdminClient();
-    for (let i = 0; i < valid.length; i += CHUNK) {
-      const chunk = valid.slice(i, i + CHUNK);
-      const { error } = await admin.from("vocabulary").upsert(chunk, { onConflict: "word" });
+    for (const batch of chunk(valid, CHUNK)) {
+      const { error } = await admin.from("vocabulary").upsert(batch, { onConflict: "word" });
       if (error) throw new Error(error.message);
-      for (const row of chunk) {
+      for (const row of batch) {
         if (existing.has(String(row.word))) updated += 1;
         else added += 1;
       }

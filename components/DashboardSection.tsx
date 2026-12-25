@@ -27,7 +27,14 @@ import SessionFilterBar, {
   sessionMatches,
   type SessionFilters,
 } from "@/components/SessionFilterBar";
-import { formatDateTime, modeLabel, sessionStatusLabel } from "@/lib/format";
+import {
+  formatDateTime,
+  modeLabel,
+  sessionStatusLabel,
+  vnDayKey,
+  vnDayLabel,
+  vnWeekdayShort,
+} from "@/lib/format";
 import { adminQueryErrorTitle, useDashboardQuery } from "@/lib/admin-queries";
 
 const MEDALS = ["🥇", "🥈", "🥉"];
@@ -134,18 +141,12 @@ export default function DashboardSection() {
     // Độ chính xác theo ngày: khung = khoảng ngày đang lọc (tất cả = 14 ngày),
     // chỉ ván đã xong (ván dở accuracy 0 mặc định, không tính).
     const frameDays = filters.range === "all" ? 14 : Number(filters.range);
-    const keyFmt = new Intl.DateTimeFormat("en-CA", {
-      timeZone: "Asia/Ho_Chi_Minh", year: "numeric", month: "2-digit", day: "2-digit",
-    });
-    const labelFmt = new Intl.DateTimeFormat("vi-VN", {
-      timeZone: "Asia/Ho_Chi_Minh", day: "2-digit", month: "2-digit",
-    });
     const accMap = new Map<string, { sum: number; games: number }>();
     for (const s of filtered) {
       if ((s.status ?? "finished") === "playing") continue;
       const d = new Date(s.playedAt);
       if (Number.isNaN(d.getTime())) continue;
-      const key = keyFmt.format(d);
+      const key = vnDayKey(d);
       const acc = accMap.get(key) ?? { sum: 0, games: 0 };
       acc.sum += s.accuracy ?? 0;
       acc.games += 1;
@@ -153,15 +154,12 @@ export default function DashboardSection() {
     }
     const dailyAccuracy = Array.from({ length: frameDays }, (_, i) => {
       const d = new Date(Date.now() - (frameDays - 1 - i) * 86400000);
-      const acc = accMap.get(keyFmt.format(d));
+      const acc = accMap.get(vnDayKey(d));
       return {
-        label: labelFmt.format(d),
+        label: vnDayLabel(d),
         accuracy: acc && acc.games > 0 ? Math.round(acc.sum / acc.games) : null,
         games: acc?.games ?? 0,
       };
-    });
-    const weekdayFmt = new Intl.DateTimeFormat("en-US", {
-      timeZone: "Asia/Ho_Chi_Minh", weekday: "short",
     });
     const weekdayOrder = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
     const weekdayLabels = ["Thứ 2", "Thứ 3", "Thứ 4", "Thứ 5", "Thứ 6", "Thứ 7", "CN"];
@@ -169,7 +167,7 @@ export default function DashboardSection() {
     for (const s of filtered) {
       const d = new Date(s.playedAt);
       if (Number.isNaN(d.getTime())) continue;
-      const wd = weekdayFmt.format(d);
+      const wd = vnWeekdayShort(d);
       weekdayMap.set(wd, (weekdayMap.get(wd) ?? 0) + 1);
     }
     const weekdayCounts = weekdayOrder.map((wd, i) => ({

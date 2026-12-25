@@ -1,6 +1,7 @@
 // Đọc + phân tích file JSON từ vựng phía client trước khi gửi lên máy chủ.
 // Tách riêng khỏi component để kiểm thử được bằng node thuần và để mọi
 // trường hợp lỗi có thông báo cụ thể thay vì một câu chung chung.
+import { formatCount } from "@/lib/format";
 
 /** Trần an toàn phía client (không phải giới hạn nghiệp vụ): file thật của
  * người dùng tới ~50.000 từ / 30 MB vẫn nhập được nhờ gửi theo đợt.
@@ -113,7 +114,7 @@ function finish(words: unknown[], note?: string): ParsedVocabFile {
   if (words.length > MAX_IMPORT_WORDS) {
     return {
       ok: false,
-      error: `File có ${words.length.toLocaleString("vi-VN")} từ, vượt trần an toàn ${MAX_IMPORT_WORDS.toLocaleString("vi-VN")} từ cho một lần nhập trong trình duyệt. Hãy chia nhỏ file rồi nhập từng phần.`,
+      error: `File có ${formatCount(words.length)} từ, vượt trần an toàn ${formatCount(MAX_IMPORT_WORDS)} từ cho một lần nhập trong trình duyệt. Hãy chia nhỏ file rồi nhập từng phần.`,
     };
   }
   return { ok: true, words, note };

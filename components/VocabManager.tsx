@@ -10,7 +10,8 @@ import VocabFormModal from "@/components/VocabFormModal";
 import { invalidateAdminQueries, useAdminVocabQuery, vocabQueryKeyBase } from "@/lib/admin-queries";
 import { TOPIC_LABELS_VI, VOCAB_LEVELS, VOCAB_TOPICS, type VocabRow } from "@/lib/vocab-admin";
 import { decodeFileBytes, IMPORT_CHUNK_SIZE, parseVocabFileText } from "@/lib/vocab-import-parse";
-import { formatDate } from "@/lib/format";
+import { chunk } from "@fatdevcon/precisekit/array";
+import { formatCount, formatDate } from "@/lib/format";
 
 /** Giữ lại giá trị trước đó cho tới khi ngừng gõ 300ms — tránh gọi API
  * từng ký tự như khi đưa thẳng ô tìm kiếm vào query key. */
@@ -148,13 +149,10 @@ export default function VocabManager() {
       // trang lỗi HTML và client không đọc được kết quả (trước đây hiện
       // thông báo sai là "hãy chọn file JSON" dù file hoàn toàn hợp lệ).
       const words = parsedFile.words;
-      const chunks: unknown[][] = [];
-      for (let i = 0; i < words.length; i += IMPORT_CHUNK_SIZE) {
-        chunks.push(words.slice(i, i + IMPORT_CHUNK_SIZE));
-      }
+      const chunks = chunk(words, IMPORT_CHUNK_SIZE);
       toast(
         "info",
-        `Tìm thấy ${words.length.toLocaleString("vi-VN")} từ trong file — sẽ nhập theo ${chunks.length} đợt.`,
+        `Tìm thấy ${formatCount(words.length)} từ trong file — sẽ nhập theo ${chunks.length} đợt.`,
       );
       let added = 0;
       let updated = 0;
@@ -165,7 +163,7 @@ export default function VocabManager() {
       for (let c = 0; c < chunks.length; c++) {
         setImportLabel(
           chunks.length > 1
-            ? `Đang nhập… đợt ${c + 1}/${chunks.length} (${doneRows.toLocaleString("vi-VN")}/${words.length.toLocaleString("vi-VN")} từ)`
+            ? `Đang nhập… đợt ${c + 1}/${chunks.length} (${formatCount(doneRows)}/${formatCount(words.length)} từ)`
             : "Đang nhập…",
         );
         let res: Response;
@@ -226,12 +224,12 @@ export default function VocabManager() {
       if (failedBatches.length === 0) {
         toast(
           "success",
-          `Đã nhập xong ${words.length.toLocaleString("vi-VN")} từ: ${added.toLocaleString("vi-VN")} từ mới, ${updated.toLocaleString("vi-VN")} từ cập nhật, ${skipped.toLocaleString("vi-VN")} từ bỏ qua.`,
+          `Đã nhập xong ${formatCount(words.length)} từ: ${formatCount(added)} từ mới, ${formatCount(updated)} từ cập nhật, ${formatCount(skipped)} từ bỏ qua.`,
         );
       } else {
         toast(
           "error",
-          `Nhập chưa trọn: ${added.toLocaleString("vi-VN")} từ mới, ${updated.toLocaleString("vi-VN")} cập nhật, ${skipped.toLocaleString("vi-VN")} bỏ qua. Hỏng ở ${failedBatches.join(", ")}. Hãy nhập lại cùng file để bổ sung phần thiếu (từ đã có sẽ cập nhật, không tạo trùng).`,
+          `Nhập chưa trọn: ${formatCount(added)} từ mới, ${formatCount(updated)} cập nhật, ${formatCount(skipped)} bỏ qua. Hỏng ở ${failedBatches.join(", ")}. Hãy nhập lại cùng file để bổ sung phần thiếu (từ đã có sẽ cập nhật, không tạo trùng).`,
         );
       }
       if (firstErrors.length > 0) {

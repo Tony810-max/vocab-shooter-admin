@@ -3,6 +3,7 @@
 // được ném ra để trang gọi tới bắt và hiển thị trạng thái thân thiện.
 import { AdminNotConfiguredError, getAdminClient, getServiceKeyKind } from "@/lib/supabase/admin";
 import type { GameSession, PlayerRow, Profile, SessionRow } from "@/lib/types";
+import { vnDayKey, vnDayLabel, vnWeekdayShort, vnWindowStartMs } from "@/lib/format";
 
 /** Chi tiết lỗi PostgREST: kèm mã lỗi (vd: 42501) vì thông báo đôi khi rỗng. */
 function describePostgrestError(error: { code?: string; message?: string }): string {
@@ -288,57 +289,23 @@ export interface DashboardData {
 /** Khung 14 ngày gần nhất (giờ VN, múi giờ châu Á/Hồ Chí Minh không có DST
  * nên trừ từng ngày theo mili-giây là an toàn). */
 function last14Days(): { key: string; label: string }[] {
-  const keyFmt = new Intl.DateTimeFormat("en-CA", {
-    timeZone: "Asia/Ho_Chi_Minh",
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-  });
-  const labelFmt = new Intl.DateTimeFormat("vi-VN", {
-    timeZone: "Asia/Ho_Chi_Minh",
-    day: "2-digit",
-    month: "2-digit",
-  });
   const days: { key: string; label: string }[] = [];
   const now = Date.now();
   for (let i = 13; i >= 0; i--) {
     const d = new Date(now - i * 86400000);
-    days.push({ key: keyFmt.format(d), label: labelFmt.format(d) });
+    days.push({ key: vnDayKey(d), label: vnDayLabel(d) });
   }
   return days;
-}
-
-/**
- * Mốc bắt đầu của cửa sổ N ngày gần nhất gồm hôm nay (giờ VN): 00:00 của
- * ngày cách đây N-1 ngày. VN không có DST nên tính theo mili-giây an toàn.
- */
-function vnWindowStartMs(days: number): number {
-  const parts = new Intl.DateTimeFormat("en-CA", {
-    timeZone: "Asia/Ho_Chi_Minh",
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-  }).formatToParts(new Date());
-  const get = (type: string) => Number(parts.find((p) => p.type === type)?.value ?? 0);
-  // 00:00 giờ VN = 17:00 UTC hôm trước (UTC+7).
-  const todayStartUtc = Date.UTC(get("year"), get("month") - 1, get("day")) - 7 * 3600000;
-  return todayStartUtc - (days - 1) * 86400000;
 }
 
 /** Đếm các mốc thời gian ISO theo từng ngày (giờ VN). */
 function countByDay(isoDates: string[]): DayCount[] {
   const frame = last14Days();
   const counts = new Map<string, number>();
-  const keyFmt = new Intl.DateTimeFormat("en-CA", {
-    timeZone: "Asia/Ho_Chi_Minh",
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-  });
   for (const iso of isoDates) {
     const d = new Date(iso);
     if (Number.isNaN(d.getTime())) continue;
-    const key = keyFmt.format(d);
+    const key = vnDayKey(d);
     counts.set(key, (counts.get(key) ?? 0) + 1);
   }
   return frame.map((day) => ({ date: day.key, label: day.label, value: counts.get(day.key) ?? 0 }));
@@ -457,18 +424,12 @@ export async function getDashboardData(): Promise<DashboardData> {
 
   // Cột chồng khách / đã đăng ký + độ chính xác theo ngày (14 ngày, giờ VN).
   const frame = last14Days();
-  const keyFmt = new Intl.DateTimeFormat("en-CA", {
-    timeZone: "Asia/Ho_Chi_Minh",
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-  });
   const splitMap = new Map<string, { guest: number; registered: number }>();
   const accMap = new Map<string, { sum: number; games: number }>();
   for (const s of sessions) {
     const d = new Date(s.played_at);
     if (Number.isNaN(d.getTime())) continue;
-    const key = keyFmt.format(d);
+    const key = vnDayKey(d);
     const split = splitMap.get(key) ?? { guest: 0, registered: 0 };
     if (s.user_id === null) split.guest += 1;
     else split.registered += 1;
@@ -497,17 +458,13 @@ export async function getDashboardData(): Promise<DashboardData> {
   });
 
   // Ván theo thứ trong tuần (giờ VN): người chơi hay chơi thứ mấy.
-  const weekdayFmt = new Intl.DateTimeFormat("en-US", {
-    timeZone: "Asia/Ho_Chi_Minh",
-    weekday: "short",
-  });
   const weekdayOrder = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
   const weekdayLabels = ["Thứ 2", "Thứ 3", "Thứ 4", "Thứ 5", "Thứ 6", "Thứ 7", "CN"];
   const weekdayMap = new Map<string, number>();
   for (const s of sessions) {
     const d = new Date(s.played_at);
     if (Number.isNaN(d.getTime())) continue;
-    const wd = weekdayFmt.format(d);
+    const wd = vnWeekdayShort(d);
     weekdayMap.set(wd, (weekdayMap.get(wd) ?? 0) + 1);
   }
   const weekdayCounts: WeekdayCount[] = weekdayOrder.map((wd, i) => ({

@@ -2,6 +2,7 @@
 // Lịch sử hoạt động khách đã đăng nhập: lọc hành động/khoảng ngày, tìm
 // theo tên/email/chi tiết, phân trang, tự làm mới 30 giây.
 import { useCallback, useEffect, useState } from "react";
+import { formatDateTimeWithSeconds } from "@/lib/format";
 
 interface Row { id: number; user_email: string | null; display_name: string | null;
   action: string; detail: string | null; created_at: string; }
@@ -10,10 +11,6 @@ const LABELS: Record<string, string> = {
   game_start: "Bắt đầu chơi", game_finish: "Kết thúc ván",
   profile_update: "Cập nhật hồ sơ", account_delete: "Yêu cầu xóa tài khoản",
 };
-const fmt = (iso: string) => new Intl.DateTimeFormat("vi-VN", {
-  timeZone: "Asia/Ho_Chi_Minh", day: "2-digit", month: "2-digit", year: "numeric",
-  hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false,
-}).format(new Date(iso));
 
 export default function ActivitySection() {
   const [rows, setRows] = useState<Row[]>([]);
@@ -76,7 +73,7 @@ export default function ActivitySection() {
           <tbody>
             {rows.map((r) => (
               <tr key={r.id}>
-                <td>{fmt(r.created_at)}</td>
+                <td>{formatDateTimeWithSeconds(r.created_at)}</td>
                 <td>{r.display_name ?? "—"}{r.user_email ? <><br /><small>{r.user_email}</small></> : null}</td>
                 <td>{LABELS[r.action] ?? r.action}</td>
                 <td>{r.detail ?? "—"}</td>
